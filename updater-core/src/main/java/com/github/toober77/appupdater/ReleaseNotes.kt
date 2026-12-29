@@ -32,7 +32,8 @@ object ReleaseNotes {
      * - Activity 的 intent 是 ACTION_MAIN 且含 CATEGORY_LAUNCHER（從桌面圖示開啟）；
      * - [savedInstanceState] 為 null（不是旋轉螢幕等重建）；
      * - 這是 versionCode 變大之後第一次開啟。
-     * 第一次安裝（或第一次使用這個功能）只默默記下版本，不顯示。
+     * 第一次安裝只默默記下版本，不顯示；
+     * 從尚未使用本 lib 的舊版升級時，會依 App 的安裝與更新時間判斷並顯示。
      * 從分享選單、捷徑、小工具、通知開啟時不顯示，也不記錄版本，之後從桌面開啟仍會顯示。
      *
      * 建議在主畫面 Activity 的 onCreate 最後呼叫。
@@ -78,11 +79,12 @@ object ReleaseNotes {
         val prefs = activity.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val seen: Long? = if (prefs.contains(KEY_SEEN_VERSION)) prefs.getLong(KEY_SEEN_VERSION, -1L) else null
         val current = currentVersionCode(activity)
-        val decision = ReleaseNotesLogic.decide(
+        val decision = ReleaseNotesLogic.decideWithInstallHistory(
             isLauncherLaunch = isLauncherLaunch(activity.intent),
             freshCreate = savedInstanceState == null,
             seenVersionCode = seen,
             currentVersionCode = current,
+            upgradedWithoutRecord = seen == null && wasUpgraded(activity),
         )
         if (decision.recordVersion) {
             prefs.edit().putLong(KEY_SEEN_VERSION, current).apply()
@@ -91,6 +93,13 @@ object ReleaseNotes {
         if (activity.isFinishing || activity.isDestroyed) return false
         show(activity, notes())
         return true
+    }
+
+    private fun wasUpgraded(context: Context): Boolean = try {
+        val pi = context.packageManager.getPackageInfo(context.packageName, 0)
+        ReleaseNotesLogic.wasUpgraded(pi.firstInstallTime, pi.lastUpdateTime)
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
     }
 
     internal fun currentVersionCode(context: Context): Long = try {
@@ -124,6 +133,23 @@ object ReleaseNotesLogic {
         action == ACTION_MAIN && categories != null && CATEGORY_LAUNCHER in categories
 
     data class Decision(val show: Boolean, val recordVersion: Boolean)
+
+    internal fun wasUpgraded(firstInstallTime: Long, lastUpdateTime: Long): Boolean =
+        firstInstallTime > 0L && lastUpdateTime > 0L && firstInstallTime != lastUpdateTime
+
+    internal fun decideWithInstallHistory(
+        isLauncherLaunch: Boolean,
+        freshCreate: Boolean,
+        seenVersionCode: Long?,
+        currentVersionCode: Long,
+        upgradedWithoutRecord: Boolean,
+    ): Decision {
+        val decision = decide(isLauncherLaunch, freshCreate, seenVersionCode, currentVersionCode)
+        if (isLauncherLaunch && freshCreate && seenVersionCode == null && currentVersionCode >= 0L && upgradedWithoutRecord) {
+            return Decision(show = true, recordVersion = true)
+        }
+        return decision
+    }
 
     /**
      * @param seenVersionCode 上次記錄的 versionCode；null 表示從未記錄（第一次安裝後第一次從桌面開啟）

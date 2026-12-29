@@ -11,6 +11,13 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.github.toober77.appupdater.DeferredPlayInstall
+import com.github.toober77.appupdater.UpdaterDialogState
+import com.github.toober77.appupdater.UpdaterDialogs
 import com.github.toober77.appupdater.CheckResult
 import com.github.toober77.appupdater.UpdateActionListener
 import com.github.toober77.appupdater.UpdateInfo
@@ -44,7 +51,7 @@ class PlayUpdaterInitProvider : ContentProvider() {
  * 使用者按下「更新」才叫出 Play 的更新畫面，無法使用時改開 Play 商店頁。
  * 不下載 APK，也不需要 REQUEST_INSTALL_PACKAGES。
  */
-class PlayUpdater(context: Context) : Updater(context) {
+class PlayUpdater(context: Context) : Updater(context), DeferredPlayInstall {
 
     override val source: UpdateSource = UpdateSource.PLAY
 
@@ -70,10 +77,18 @@ class PlayUpdater(context: Context) : Updater(context) {
 
     private fun cachedHasUpdate(): Boolean {
         val code = cachedAvailableCode()
-        return prefs.getBoolean(KEY_HAS_UPDATE, false) && code > currentVersionCode
+        return hasDownloadedPlayUpdate() || (prefs.getBoolean(KEY_HAS_UPDATE, false) && code > currentVersionCode)
     }
 
-    override fun hasUpdate(): Boolean = cachedHasUpdate()
+    override fun hasDownloadedPlayUpdate(): Boolean =
+        prefs.contains(KEY_DOWNLOADED_FROM) &&
+            prefs.getLong(KEY_DOWNLOADED_FROM, Long.MIN_VALUE) == currentVersionCode
+
+    override fun hasUpdate(): Boolean {
+        val has = cachedHasUpdate()
+        if (hasDownloadedPlayUpdate()) runOnMain { observeProcess() }
+        return has
+    }
 
     override fun cachedUpdateInfo(): UpdateInfo? {
         if (!prefs.contains(KEY_HAS_UPDATE)) return null
@@ -90,10 +105,27 @@ class PlayUpdater(context: Context) : Updater(context) {
         val available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ||
             info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
         val code = info.availableVersionCode().toLong()
-        prefs.edit()
-            .putBoolean(KEY_HAS_UPDATE, available && code > currentVersionCode)
+        val downloaded = PlayUpdateLogic.isDownloaded(
+            info.installStatus() == InstallStatus.DOWNLOADED, code, currentVersionCode,
+        )
+        val edit = prefs.edit()
+            .putBoolean(KEY_HAS_UPDATE, PlayUpdateLogic.hasUpdate(available, downloaded, code, currentVersionCode))
             .putLong(KEY_AVAILABLE_CODE, code)
-            .apply()
+        if (downloaded) {
+            edit.putLong(KEY_DOWNLOADED_FROM, currentVersionCode)
+        } else {
+            edit.remove(KEY_DOWNLOADED_FROM)
+        }
+        if (!downloaded && info.installStatus() in listOf(
+                InstallStatus.INSTALLED, InstallStatus.FAILED, InstallStatus.CANCELED,
+            )) {
+            edit.putBoolean(KEY_FLEXIBLE_PENDING, false)
+        }
+        edit.apply()
+        runOnMain {
+            if (downloaded) observeProcess()
+            UpdaterDialogs.notifyPlayDownloadedChanged(this)
+        }
     }
 
     private fun query(onDone: (AppUpdateInfo?, Exception?) -> Unit) {
@@ -109,8 +141,15 @@ class PlayUpdater(context: Context) : Updater(context) {
     override fun checkQuietly(callback: (hasUpdate: Boolean) -> Unit) {
         val last = prefs.getLong(KEY_LAST_CHECK, 0L)
         if (!UpdateLogic.shouldAutoCheck(last, System.currentTimeMillis())) {
-            val has = hasUpdate()
-            runOnMain { callback(has) }
+            // 下載可能在行程結束期間完成；向本機 Play 同步下載狀態，不改變每日檢查時間
+            query { info, _ ->
+                if (info != null && (info.installStatus() == InstallStatus.DOWNLOADED ||
+                        hasDownloadedPlayUpdate() || prefs.getBoolean(KEY_FLEXIBLE_PENDING, false))) {
+                    store(info)
+                }
+                val has = hasUpdate()
+                runOnMain { callback(has) }
+            }
             return
         }
         prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
@@ -146,10 +185,15 @@ class PlayUpdater(context: Context) : Updater(context) {
                     return@runOnMain
                 }
                 store(info)
-                // 先前已下載完成的彈性更新：直接完成安裝
-                if (info.installStatus() == InstallStatus.DOWNLOADED) {
-                    manager.completeUpdate()
-                    listener?.onInstallLaunched()
+                // 先前已下載完成的彈性更新
+                if (hasDownloadedPlayUpdate() && info.installStatus() == InstallStatus.DOWNLOADED) {
+                    if (listener is UpdaterDialogState) {
+                        // 預設視窗改顯示重新啟動按鈕，等使用者點擊
+                        UpdaterDialogs.notifyPlayDownloadedChanged(this)
+                    } else {
+                        // 保留自訂畫面：使用者主動呼叫 startUpdate 才完成安裝
+                        restartForPlayUpdate(listener)
+                    }
                     return@runOnMain
                 }
                 val available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ||
@@ -169,7 +213,11 @@ class PlayUpdater(context: Context) : Updater(context) {
                     listener?.onInstallLaunched()
                     return@runOnMain
                 }
-                if (type == AppUpdateType.FLEXIBLE) watchFlexibleDownload(listener)
+                if (type == AppUpdateType.FLEXIBLE) {
+                    prefs.edit().putBoolean(KEY_FLEXIBLE_PENDING, true).apply()
+                    observeProcess()
+                    watchFlexibleDownload(listener)
+                }
                 try {
                     val started = manager.startUpdateFlowForResult(
                         info,
@@ -189,21 +237,83 @@ class PlayUpdater(context: Context) : Updater(context) {
         }
     }
 
-    /** 彈性更新下載完成後，請 Play 完成安裝（重新啟動 app） */
+    private var lifecycleObserver: DefaultLifecycleObserver? = null
+    private var completionInProgress = false
+
+    private fun isForeground(): Boolean =
+        ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    private fun observeProcess() {
+        if (lifecycleObserver != null) return
+        val observer = object : DefaultLifecycleObserver {
+            override fun onStop(owner: LifecycleOwner) {
+                if (hasDownloadedPlayUpdate()) {
+                    complete(userInitiated = false, listener = null)
+                }
+            }
+        }
+        lifecycleObserver = observer
+        ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
+    }
+
+    private fun handleDownloaded() {
+        when (PlayUpdateLogic.action(isForeground(), UpdaterDialogs.hasOpenDialog(this))) {
+            PlayUpdateLogic.Action.SHOW_RESTART_BUTTON -> UpdaterDialogs.notifyPlayDownloadedChanged(this)
+            PlayUpdateLogic.Action.WAIT_FOR_BACKGROUND -> observeProcess()
+            PlayUpdateLogic.Action.COMPLETE_IN_BACKGROUND -> complete(userInitiated = false, listener = null)
+        }
+    }
+
+    /** 只有使用者點擊預設視窗的重新啟動按鈕時呼叫。 */
+    override fun restartForPlayUpdate(listener: UpdateActionListener?) {
+        runOnMain {
+            if (hasDownloadedPlayUpdate()) complete(userInitiated = true, listener = listener)
+        }
+    }
+
+    private fun complete(userInitiated: Boolean, listener: UpdateActionListener?) {
+        if (completionInProgress || !hasDownloadedPlayUpdate()) return
+        if (!userInitiated && isForeground()) return
+        completionInProgress = true
+        try {
+            manager.completeUpdate()
+                .addOnFailureListener {
+                    completionInProgress = false
+                    runOnMain { listener?.onFailed("無法完成更新，請稍後再試") }
+                }
+            listener?.onInstallLaunched()
+        } catch (e: Exception) {
+            completionInProgress = false
+            listener?.onFailed("無法完成更新，請稍後再試")
+        }
+    }
+
+    /** 彈性更新下載完成後不在前景自動重啟 app。 */
     private fun watchFlexibleDownload(listener: UpdateActionListener?) {
         installListener?.let { manager.unregisterListener(it) }
         val l = object : InstallStateUpdatedListener {
             override fun onStateUpdate(state: com.google.android.play.core.install.InstallState) {
-                when (state.installStatus()) {
-                    InstallStatus.DOWNLOADING -> listener?.onDownloadProgress(state.bytesDownloaded(), state.totalBytesToDownload())
-                    InstallStatus.DOWNLOADED -> {
-                        manager.unregisterListener(this)
-                        installListener = null
-                        manager.completeUpdate()
-                    }
-                    InstallStatus.FAILED, InstallStatus.CANCELED -> {
-                        manager.unregisterListener(this)
-                        installListener = null
+                runOnMain {
+                    when (state.installStatus()) {
+                        InstallStatus.DOWNLOADING -> listener?.onDownloadProgress(state.bytesDownloaded(), state.totalBytesToDownload())
+                        InstallStatus.DOWNLOADED -> {
+                            manager.unregisterListener(this)
+                            if (installListener === this) installListener = null
+                            prefs.edit()
+                                .putLong(KEY_DOWNLOADED_FROM, currentVersionCode)
+                                .putBoolean(KEY_HAS_UPDATE, true)
+                                .apply()
+                            observeProcess()
+                            handleDownloaded()
+                        }
+                        InstallStatus.FAILED, InstallStatus.CANCELED -> {
+                            manager.unregisterListener(this)
+                            if (installListener === this) installListener = null
+                            prefs.edit()
+                                .putBoolean(KEY_FLEXIBLE_PENDING, false)
+                                .remove(KEY_DOWNLOADED_FROM)
+                                .apply()
+                        }
                     }
                 }
             }
@@ -240,6 +350,8 @@ class PlayUpdater(context: Context) : Updater(context) {
         const val KEY_LAST_CHECK = "last_check_ms"
         const val KEY_HAS_UPDATE = "has_update"
         const val KEY_AVAILABLE_CODE = "available_version_code"
+        const val KEY_DOWNLOADED_FROM = "downloaded_from_version_code"
+        const val KEY_FLEXIBLE_PENDING = "flexible_pending"
         const val REQUEST_CODE = 0x4155
     }
 }

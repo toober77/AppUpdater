@@ -22,10 +22,10 @@ HY（toober77）各 Android app 共用的「檢查更新」library，取代每�
 在 app repo 的根目錄加入 submodule，並固定在指定的 tag：
 ```bash
 git submodule add https://github.com/toober77/AppUpdater.git AppUpdater
-cd AppUpdater && git checkout v1.0.1
+cd AppUpdater && git checkout v1.0.2
 cd ..
 git add .gitmodules AppUpdater
-git commit -m "Add AppUpdater submodule v1.0.1"
+git commit -m "Add AppUpdater submodule v1.0.2"
 ```
 
 `settings.gradle.kts`（只需要原本的 `google()` 和 `mavenCentral()`）：
@@ -107,7 +107,7 @@ updater.showDialog(this)
 ```
 
 預設更新視窗會顯示目前版本、最新版本、更新說明、「檢查更新」按鈕、「下載並安裝」（GitHub）或「更新」（Play）按鈕與下載進度條。
-打開視窗時會手動檢查一次以取得最新狀態。
+打開視窗時會手動檢查一次以取得最新狀態；檢查期間無法開始下載或更新。
 
 手動檢查並自行處理結果：
 ```kotlin
@@ -125,7 +125,7 @@ updater.checkNow { result ->
 ```kotlin
 // 主畫面 Activity 的 onCreate 最後：
 // 只有從桌面圖示開啟（ACTION_MAIN + CATEGORY_LAUNCHER）、savedInstanceState == null、
-// 且是 versionCode 變大後第一次開啟時才顯示。第一次安裝只默默記下版本，不顯示。
+// 且是 versionCode 變大後第一次開啟時才顯示。第一次安裝只默默記下版本，不顯示；從尚未使用本 lib 的舊版升級時，會依首次安裝與最後更新時間判斷，顯示一次更新說明。
 // 從分享選單、捷徑、小工具、通知開啟都不顯示；從最近使用切回來也不會重跳。
 ReleaseNotes.showIfLaunchedFromLauncher(this, savedInstanceState, "• 修正…\n• 新增…")
 ReleaseNotes.showIfLaunchedFromLauncher(this, savedInstanceState, R.string.release_notes)
@@ -188,12 +188,16 @@ tasks.register("releasePlay") {
 - APK 附件優先選檔名以 repo 名稱開頭者，否則取第一個 `.apk`。
 - 版本比較為語意化數字比較（可有前導 v，缺少的段視為 0，`1.10 > 1.9`）。
 - 下載到 `cacheDir/updates/`：先清掉舊檔，寫入 `.part` 再改名；有進度、可取消；核對 Content-Length 與 Release 附件大小。
+- 下載完成後、開啟系統安裝畫面前會再次確認；已取消下載或預設更新視窗已關閉時，不會開啟安裝畫面。
 - 沒開「安裝未知的應用程式」時先顯示引導，從設定返回且已允許時自動繼續下載／安裝。
 - FileProvider authority 為 `${applicationId}.appupdater.fileprovider`。
 
 ## Play 版行為細節
 - 用 Play In-App Updates 查詢是否有新版（以 versionCode 比較）。
-- 使用者按下「更新」才叫出 Play 的更新流程（優先彈性更新，下載完成後自動完成安裝；否則立即更新）。
+- 使用者按下「更新」才叫出 Play 的更新流程（優先彈性更新；否則立即更新）。
+- 彈性更新下載完成後，不會在前景自動重新啟動 app。若預設更新視窗開著，會顯示「已下載，點此重新啟動並安裝」按鈕，點擊後才安裝；否則等 app 進入背景時由 Play 完成安裝。app 進入背景時，即使更新視窗仍開著，也會完成安裝。
+- 已下載完成的 Play 更新會讓 hasUpdate() 與 checkQuietly() 回傳有新版；重新開啟預設更新視窗仍可點擊重新啟動。此功能使用 androidx.lifecycle:lifecycle-process。
+- 自訂畫面在 Play 更新已下載完成時，仍可由使用者主動呼叫 startUpdate() 完成安裝。
 - 無法使用應用程式內更新時，改開 `market://details?id=<pkg>`，失敗再改用 `https://play.google.com/store/apps/details?id=<pkg>`。
 - Play 沒有 API 可取得更新說明，所以更新說明請用 `ReleaseNotes`（打包在 app 內）。
 

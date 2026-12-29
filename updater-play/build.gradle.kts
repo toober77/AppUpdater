@@ -22,6 +22,8 @@ android {
 
 dependencies {
     api(project(":updater-core"))
+    // 判斷 app 前後景，只在背景自動完成已下載的彈性更新
+    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     // Google Play 官方應用程式內更新
     api("com.google.android.play:app-update:2.1.0")
     api("com.google.android.play:app-update-ktx:2.1.0")

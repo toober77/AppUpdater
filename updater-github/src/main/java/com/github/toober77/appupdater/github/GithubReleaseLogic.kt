@@ -19,6 +19,10 @@ data class GithubRelease(
 object GithubReleaseLogic {
     const val MAX_NOTES_CHARS = 4000
 
+    /** dialogOpen 為 null 表示自訂畫面，只依取消旗標判斷。 */
+    internal fun shouldAbortInstall(cancelled: Boolean, dialogOpen: Boolean?): Boolean =
+        cancelled || dialogOpen == false
+
     fun latestReleaseUrl(repo: String): String = "https://api.github.com/repos/" + repo.trim().trim('/') + "/releases/latest"
 
     /**

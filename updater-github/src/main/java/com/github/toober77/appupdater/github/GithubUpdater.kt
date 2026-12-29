@@ -207,6 +207,8 @@ class GithubUpdater(context: Context) : Updater(context) {
     // ---------------- download & install ----------------
 
     private val cancelled = AtomicBoolean(false)
+    @Volatile
+    private var downloadCancelled = AtomicBoolean(false)
     private val downloading = AtomicBoolean(false)
 
     @Volatile
@@ -215,7 +217,12 @@ class GithubUpdater(context: Context) : Updater(context) {
     private var pendingPermission: PendingInstall? = null
     private var lifecycleRegistered = false
 
-    private class PendingInstall(val activity: WeakReference<Activity>, val listener: UpdateActionListener?, val downloaded: File?)
+    private class PendingInstall(
+        val activity: WeakReference<Activity>,
+        val listener: UpdateActionListener?,
+        val downloaded: File?,
+        val token: AtomicBoolean? = null,
+    )
 
     override fun startUpdate(activity: Activity, listener: UpdateActionListener?) {
         val release = cached()
@@ -232,17 +239,32 @@ class GithubUpdater(context: Context) : Updater(context) {
 
     override fun cancelUpdate() {
         cancelled.set(true)
+        downloadCancelled.set(true)
         try { activeConn?.disconnect() } catch (_: Exception) {}
     }
 
-    private fun askInstallPermission(activity: Activity, listener: UpdateActionListener?, downloaded: File?) {
+    private fun dialogOpen(listener: UpdateActionListener?): Boolean? =
+        (listener as? com.github.toober77.appupdater.UpdaterDialogState)?.isUpdateDialogOpen
+
+    private fun abortInstall(file: File, listener: UpdateActionListener?) {
+        downloading.set(false)
+        file.delete()
+        listener?.onDownloadCancelled()
+    }
+
+    private fun askInstallPermission(
+        activity: Activity,
+        listener: UpdateActionListener?,
+        downloaded: File?,
+        token: AtomicBoolean? = null,
+    ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val label = appContext.applicationInfo.loadLabel(appContext.packageManager).toString()
         AlertDialog.Builder(activity)
             .setTitle(com.github.toober77.appupdater.R.string.appupdater_unknown_sources_title)
             .setMessage(activity.getString(com.github.toober77.appupdater.R.string.appupdater_unknown_sources_message, label))
             .setPositiveButton(com.github.toober77.appupdater.R.string.appupdater_go_settings) { _, _ ->
-                pendingPermission = PendingInstall(WeakReference(activity), listener, downloaded)
+                pendingPermission = PendingInstall(WeakReference(activity), listener, downloaded, token)
                 registerResumeCallback()
                 try {
                     activity.startActivity(
@@ -273,10 +295,28 @@ class GithubUpdater(context: Context) : Updater(context) {
                 val target = a
                 val file = p.downloaded
                 if (file != null && file.isFile) {
-                    launchInstaller(target, file, p.listener)
+                    val token = p.token
+                    if (token?.get() == true) {
+                        abortInstall(file, p.listener)
+                        return
+                    }
+                    if (origin != null && origin === a) {
+                        launchInstaller(target, file, p.listener, token, checkDialog = true)
+                    } else {
+                        // 前往設定後 Activity 已重建：保留原本繼續安裝的行為
+                        launchInstaller(target, file, p.listener, token, checkDialog = false)
+                    }
                 } else {
                     val release = cached() ?: return
-                    if (GithubReleaseLogic.isNewer(release.tagName, currentVersion)) downloadAndInstall(target, release, p.listener)
+                    val originalListener = p.listener
+                    // 從權限設定返回且 Activity 已重建時，舊視窗已消失；保留原本繼續更新的行為
+                    val resumedListener =
+                        if (origin !== a && originalListener is com.github.toober77.appupdater.UpdaterDialogState) {
+                            object : UpdateActionListener by originalListener {}
+                        } else {
+                            originalListener
+                        }
+                    if (GithubReleaseLogic.isNewer(release.tagName, currentVersion)) downloadAndInstall(target, release, resumedListener)
                 }
             }
 
@@ -296,6 +336,8 @@ class GithubUpdater(context: Context) : Updater(context) {
             return
         }
         if (!downloading.compareAndSet(false, true)) return
+        val token = AtomicBoolean(false)
+        downloadCancelled = token
         cancelled.set(false)
         val activityRef = WeakReference(activity)
         listener?.onDownloadStarted(release.apkSize)
@@ -313,16 +355,25 @@ class GithubUpdater(context: Context) : Updater(context) {
                     runOnMain { listener?.onDownloadProgress(d, t) }
                 }
                 runOnMain {
+                    if (GithubReleaseLogic.shouldAbortInstall(token.get(), dialogOpen(listener))) {
+                        abortInstall(dest, listener)
+                        return@runOnMain
+                    }
                     downloading.set(false)
                     val a = activityRef.get()
                     if (a == null || a.isFinishing || a.isDestroyed) {
                         listener?.onFailed("畫面已關閉，請重新操作")
                         return@runOnMain
                     }
-                    if (!appContext.packageManager.canRequestPackageInstalls()) {
-                        askInstallPermission(a, listener, downloaded = dest)
+                    val canInstall = appContext.packageManager.canRequestPackageInstalls()
+                    if (GithubReleaseLogic.shouldAbortInstall(token.get(), dialogOpen(listener))) {
+                        abortInstall(dest, listener)
+                        return@runOnMain
+                    }
+                    if (!canInstall) {
+                        askInstallPermission(a, listener, downloaded = dest, token = token)
                     } else {
-                        launchInstaller(a, dest, listener)
+                        launchInstaller(a, dest, listener, token)
                     }
                 }
             } catch (e: Throwable) {
@@ -401,12 +452,25 @@ class GithubUpdater(context: Context) : Updater(context) {
         }
     }
 
-    private fun launchInstaller(activity: Activity, file: File, listener: UpdateActionListener?) {
+    private fun launchInstaller(
+        activity: Activity,
+        file: File,
+        listener: UpdateActionListener?,
+        token: AtomicBoolean? = null,
+        checkDialog: Boolean = true,
+    ) {
         try {
             val uri = FileProvider.getUriForFile(appContext, appContext.packageName + ".appupdater.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            if (GithubReleaseLogic.shouldAbortInstall(
+                    token?.get() == true,
+                    if (checkDialog) dialogOpen(listener) else null,
+                )) {
+                abortInstall(file, listener)
+                return
             }
             activity.startActivity(intent)
             listener?.onInstallLaunched()

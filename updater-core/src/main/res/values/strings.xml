@@ -11,6 +11,8 @@
     <string name="appupdater_check">檢查更新</string>
     <string name="appupdater_download_install">下載並安裝</string>
     <string name="appupdater_update">更新</string>
+    <string name="appupdater_restart_install">已下載，點此重新啟動並安裝</string>
+    <string name="appupdater_play_downloaded">新版本已下載完成</string>
     <string name="appupdater_close">關閉</string>
     <string name="appupdater_cancel">取消</string>
     <string name="appupdater_downloading">下載中… %1$s</string>
