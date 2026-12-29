@@ -1,28 +1,24 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.github.toober77.appupdater.android-app")
 }
 
-// 範例 app：示範 github / play 兩個 flavor 如何引用 lib（不會發佈）
+// 範例 app：示範 build-logic 外掛 + github / play 兩個 flavor + AboutUpdateView 與 UpdateBadge（不會發佈）
 android {
     namespace = "com.github.toober77.appupdater.sample"
-    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.github.toober77.appupdater.sample"
         minSdk = 26
-        targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
     }
 
-    flavorDimensions += "distribution"
     productFlavors {
-        create("github") {
-            dimension = "distribution"
+        named("github") {
             manifestPlaceholders["appupdaterRepo"] = "toober77/MobileBarcode"
         }
-        create("play") { dimension = "distribution" }
     }
 
     buildTypes {
@@ -45,16 +41,4 @@ android {
 dependencies {
     "githubImplementation"(project(":updater-github"))
     "playImplementation"(project(":updater-play"))
-}
-
-// 建議的便利指令：APK 給 GitHub、bundle 給 Play
-tasks.register("releaseGithub") {
-    group = "build"
-    description = "建置 GitHub 版 APK"
-    dependsOn("assembleGithubRelease")
-}
-tasks.register("releasePlay") {
-    group = "build"
-    description = "建置 Play 版 AAB"
-    dependsOn("bundlePlayRelease")
 }

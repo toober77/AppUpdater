@@ -1,4 +1,5 @@
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google()
         mavenCentral()
@@ -19,4 +20,5 @@ rootProject.name = "AppUpdater"
 include(":updater-core")
 include(":updater-github")
 include(":updater-play")
+include(":updater-compose")
 include(":sample")

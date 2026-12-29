@@ -27,6 +27,39 @@ object ReleaseNotes {
     @JvmStatic
     var presenter: ReleaseNotesPresenter? = null
 
+    @Volatile
+    private var currentNotesLoader: ((Context) -> CharSequence)? = null
+
+    /** 登記本版更新說明，供預設更新視窗在「目前已是最新版本」或檢查失敗時顯示 */
+    @JvmStatic
+    fun setCurrentNotes(notes: CharSequence) {
+        currentNotesLoader = { notes }
+    }
+
+    /** 登記本版更新說明（字串資源），供預設更新視窗顯示 */
+    @JvmStatic
+    fun setCurrentNotes(notesRes: Int) {
+        currentNotesLoader = { it.getText(notesRes) }
+    }
+
+    /** 登記本版更新說明（res/raw 文字檔），供預設更新視窗顯示 */
+    @JvmStatic
+    fun setCurrentNotesRaw(rawRes: Int) {
+        currentNotesLoader = { readRaw(it, rawRes) }
+    }
+
+    /** 讀取已登記的本版更新說明；未設定或空白時回傳 null */
+    @JvmStatic
+    fun currentNotes(context: Context): CharSequence? = try {
+        currentNotesLoader?.invoke(context.applicationContext)?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+
+    internal fun clearCurrentNotesForTest() {
+        currentNotesLoader = null
+    }
+
     /**
      * 只在下列條件全部成立時顯示更新說明：
      * - Activity 的 intent 是 ACTION_MAIN 且含 CATEGORY_LAUNCHER（從桌面圖示開啟）；
@@ -40,17 +73,23 @@ object ReleaseNotes {
      * @return 是否顯示了視窗
      */
     @JvmStatic
-    fun showIfLaunchedFromLauncher(activity: Activity, savedInstanceState: Bundle?, notes: CharSequence): Boolean =
-        maybeShow(activity, savedInstanceState) { notes }
+    fun showIfLaunchedFromLauncher(activity: Activity, savedInstanceState: Bundle?, notes: CharSequence): Boolean {
+        setCurrentNotes(notes)
+        return maybeShow(activity, savedInstanceState) { notes }
+    }
 
     @JvmStatic
-    fun showIfLaunchedFromLauncher(activity: Activity, savedInstanceState: Bundle?, notesRes: Int): Boolean =
-        maybeShow(activity, savedInstanceState) { activity.getText(notesRes) }
+    fun showIfLaunchedFromLauncher(activity: Activity, savedInstanceState: Bundle?, notesRes: Int): Boolean {
+        setCurrentNotes(notesRes)
+        return maybeShow(activity, savedInstanceState) { activity.getText(notesRes) }
+    }
 
     /** 從 res/raw 的文字檔讀取說明（UTF-8） */
     @JvmStatic
-    fun showIfLaunchedFromLauncherRaw(activity: Activity, savedInstanceState: Bundle?, rawRes: Int): Boolean =
-        maybeShow(activity, savedInstanceState) { readRaw(activity, rawRes) }
+    fun showIfLaunchedFromLauncherRaw(activity: Activity, savedInstanceState: Bundle?, rawRes: Int): Boolean {
+        setCurrentNotesRaw(rawRes)
+        return maybeShow(activity, savedInstanceState) { readRaw(activity, rawRes) }
+    }
 
     /** 手動顯示更新說明（例如設定頁的「查看更新說明」），不受啟動方式與版本限制 */
     @JvmStatic

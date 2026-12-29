@@ -2,7 +2,7 @@ package com.github.toober77.appupdater
 
 import android.app.Activity
 import android.app.AlertDialog
-
+import android.graphics.Typeface
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -13,7 +13,10 @@ import java.lang.ref.WeakReference
 import java.util.Locale
 
 /**
- * 預設更新視窗：目前版本、最新版本、狀態、更新說明、「檢查更新」、「下載並安裝」／「更新」、進度條。
+ * 預設更新視窗：開啟時立即顯示目前版本與本版更新內容，同時於背景自動檢查更新。
+ * - 已是最新版本：顯示「目前已是最新版本」與「本版更新內容」。
+ * - 有新版本：顯示「新版 vX 更新內容」與更新／下載按鈕。
+ * - 離線／檢查失敗：仍顯示「本版更新內容」與「重試」按鈕。
  * 只會在 app 呼叫 [Updater.showDialog] 時出現。
  */
 object DefaultUpdateDialog : UpdateDialogPresenter {
@@ -23,7 +26,8 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
         Controller(activity, updater).open()
     }
 
-    private class Controller(activity: Activity, private val updater: Updater) : UpdateActionListener, UpdaterDialogState, UpdaterDialogs.Observer {
+    private class Controller(activity: Activity, private val updater: Updater) :
+        UpdateActionListener, UpdaterDialogState, UpdaterDialogs.Observer {
         private val activityRef = WeakReference(activity)
         private val ctx = activity
         private val density = activity.resources.displayMetrics.density
@@ -32,9 +36,11 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
         private lateinit var dialog: AlertDialog
         private lateinit var latestText: TextView
         private lateinit var statusText: TextView
+        private lateinit var notesHeaderText: TextView
+        private lateinit var notesScroll: ScrollView
         private lateinit var notesText: TextView
         private lateinit var progress: ProgressBar
-        private lateinit var checkButton: Button
+        private lateinit var retryButton: Button
         private lateinit var updateButton: Button
         private lateinit var pageButton: Button
         private lateinit var restartButton: Button
@@ -43,21 +49,47 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
         private val checking get() = interaction.checking
         private val downloading get() = interaction.downloading
         private var dismissed = false
+        private var checkFailed = false
+        private var latestInfo: UpdateInfo? = null
+        private val localNotes: String? = ReleaseNotes.currentNotes(activity)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
         private val deferredPlay get() = updater as? DeferredPlayInstall
 
         override val owner: Updater get() = updater
         override val open: Boolean get() = ::dialog.isInitialized && alive()
         override val isUpdateDialogOpen: Boolean get() = open
-        private var statusOverride: String? = null
 
         fun open() {
             val root = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(24), dp(8), dp(24), dp(4))
             }
-            latestText = TextView(ctx).apply { textSize = 15f }
-            statusText = TextView(ctx).apply { textSize = 14f; setPadding(0, dp(4), 0, dp(4)) }
-            notesText = TextView(ctx).apply { textSize = 14f; setPadding(0, dp(4), 0, dp(4)) }
+            latestText = TextView(ctx).apply {
+                textSize = 15f
+                visibility = View.GONE
+            }
+            statusText = TextView(ctx).apply {
+                textSize = 14f
+                setPadding(0, dp(4), 0, dp(4))
+            }
+            notesHeaderText = TextView(ctx).apply {
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(0, dp(8), 0, dp(2))
+                visibility = View.GONE
+            }
+            notesText = TextView(ctx).apply {
+                textSize = 14f
+                setPadding(0, dp(2), 0, dp(4))
+                setTextIsSelectable(true)
+            }
+            notesScroll = ScrollView(ctx).apply {
+                addView(notesText)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                )
+                visibility = View.GONE
+            }
             progress = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
                 max = 100
                 visibility = View.GONE
@@ -68,22 +100,22 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
             })
             root.addView(latestText)
             root.addView(statusText)
-            root.addView(ScrollView(ctx).apply {
-                addView(notesText)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            })
+            root.addView(notesHeaderText)
+            root.addView(notesScroll)
             root.addView(progress)
 
             val buttons = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-            checkButton = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
-                setText(R.string.appupdater_check)
+            retryButton = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
+                setText(R.string.appupdater_retry)
+                visibility = View.GONE
                 setOnClickListener { manualCheck() }
             }
             updateButton = Button(ctx).apply {
                 setText(if (updater.source == UpdateSource.GITHUB) R.string.appupdater_download_install else R.string.appupdater_update)
+                visibility = View.GONE
                 setOnClickListener { startUpdate() }
             }
-            buttons.addView(checkButton)
+            buttons.addView(retryButton)
             buttons.addView(updateButton)
             root.addView(buttons)
             restartButton = Button(ctx).apply {
@@ -94,6 +126,7 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
             root.addView(restartButton)
             pageButton = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
                 setText(if (updater.source == UpdateSource.GITHUB) R.string.appupdater_open_release_page else R.string.appupdater_open_play)
+                visibility = View.GONE
                 setOnClickListener { updater.openReleasePage(ctx) }
             }
             root.addView(pageButton)
@@ -110,8 +143,8 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
             }
             dialog.show()
             UpdaterDialogs.add(this)
-            render(updater.cachedUpdateInfo())
-            // 使用者打開視窗＝主動查看，順便手動檢查一次以取得最新狀態
+            latestInfo = updater.cachedUpdateInfo()
+            // 使用者打開視窗＝主動查看，立即顯示目前版本與本版更新內容並背景檢查
             manualCheck()
         }
 
@@ -122,9 +155,8 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
 
         private fun manualCheck() {
             if (!interaction.beginCheck()) return
-            statusOverride = null
-            statusText.setText(R.string.appupdater_checking)
-            syncButtons()
+            checkFailed = false
+            render()
             try {
                 updater.checkNow { result ->
                     val applyResult = interaction.finishCheck()
@@ -132,14 +164,16 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
                     syncButtons()
                     if (!applyResult) return@checkNow
                     when (result) {
-                        is CheckResult.Success -> render(result.info)
+                        is CheckResult.Success -> {
+                            checkFailed = false
+                            latestInfo = result.info
+                        }
                         is CheckResult.Failed -> {
-                            render(updater.cachedUpdateInfo())
-                            if (deferredPlay?.hasDownloadedPlayUpdate() != true) {
-                                statusText.setText(R.string.appupdater_check_failed)
-                            }
+                            checkFailed = true
+                            latestInfo = updater.cachedUpdateInfo()
                         }
                     }
+                    render()
                 }
             } catch (e: Exception) {
                 interaction.finishCheck()
@@ -151,47 +185,74 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
         private fun syncButtons() {
             updateButton.isEnabled = interaction.canStartUpdate
             restartButton.isEnabled = interaction.canStartUpdate
-            checkButton.isEnabled = interaction.canCheck
+            retryButton.isEnabled = interaction.canCheck
         }
 
         override fun onPlayDownloadedChanged() {
             if (!alive() || downloading) return
-            render(updater.cachedUpdateInfo())
-            if (checking && deferredPlay?.hasDownloadedPlayUpdate() != true) {
-                statusText.setText(R.string.appupdater_checking)
-            }
+            latestInfo = updater.cachedUpdateInfo()
+            render()
         }
 
-        private fun render(info: UpdateInfo?) {
-            if (info == null) {
-                latestText.visibility = View.GONE
-                statusText.setText(R.string.appupdater_not_checked)
-                notesText.visibility = View.GONE
-            } else {
+        private fun render() {
+            val state = DefaultUpdateDialogLogic.resolve(
+                checking = checking,
+                checkFailed = checkFailed,
+                info = latestInfo,
+                readyToRestart = deferredPlay?.hasDownloadedPlayUpdate() == true,
+                localNotes = localNotes,
+                source = updater.source,
+            )
+
+            if (state.showLatestVersion && latestInfo != null) {
                 latestText.visibility = View.VISIBLE
-                latestText.text = ctx.getString(R.string.appupdater_latest_version, info.latestVersion)
-                statusText.setText(if (info.isNewer) R.string.appupdater_available else R.string.appupdater_up_to_date)
-                if (info.notes.isNotBlank()) {
-                    notesText.visibility = View.VISIBLE
-                    notesText.text = info.notes
-                } else {
-                    notesText.visibility = View.GONE
+                latestText.text = ctx.getString(R.string.appupdater_latest_version, latestInfo!!.latestVersion)
+            } else {
+                latestText.visibility = View.GONE
+            }
+
+            statusText.setText(
+                when (state.statusMode) {
+                    DefaultUpdateDialogLogic.StatusMode.CHECKING -> R.string.appupdater_checking
+                    DefaultUpdateDialogLogic.StatusMode.PLAY_DOWNLOADED -> R.string.appupdater_play_downloaded
+                    DefaultUpdateDialogLogic.StatusMode.AVAILABLE -> R.string.appupdater_available
+                    DefaultUpdateDialogLogic.StatusMode.UP_TO_DATE -> R.string.appupdater_up_to_date
+                    DefaultUpdateDialogLogic.StatusMode.CHECK_FAILED -> R.string.appupdater_check_failed
+                },
+            )
+
+            when (state.notesMode) {
+                DefaultUpdateDialogLogic.NotesMode.NONE -> {
+                    notesHeaderText.visibility = View.GONE
+                    notesScroll.visibility = View.GONE
+                }
+                DefaultUpdateDialogLogic.NotesMode.LOCAL -> {
+                    notesHeaderText.visibility = View.VISIBLE
+                    notesHeaderText.setText(R.string.appupdater_current_version_notes)
+                    notesScroll.visibility = View.VISIBLE
+                    notesText.text = state.notesText
+                }
+                DefaultUpdateDialogLogic.NotesMode.REMOTE -> {
+                    notesHeaderText.visibility = View.VISIBLE
+                    notesHeaderText.text = ctx.getString(
+                        R.string.appupdater_new_version_notes,
+                        latestInfo?.latestVersion ?: "",
+                    )
+                    notesScroll.visibility = View.VISIBLE
+                    notesText.text = state.notesText
                 }
             }
-            statusOverride?.let { statusText.text = it }
-            val readyToRestart = deferredPlay?.hasDownloadedPlayUpdate() == true
-            val has = info?.isNewer == true || readyToRestart
-            updateButton.visibility = if (has && !readyToRestart) View.VISIBLE else View.GONE
-            restartButton.visibility = if (readyToRestart) View.VISIBLE else View.GONE
-            pageButton.visibility = if (has && updater.source == UpdateSource.GITHUB) View.VISIBLE else View.GONE
-            if (readyToRestart) statusText.setText(R.string.appupdater_play_downloaded)
+
+            updateButton.visibility = if (state.showUpdateButton) View.VISIBLE else View.GONE
+            restartButton.visibility = if (state.showRestartButton) View.VISIBLE else View.GONE
+            retryButton.visibility = if (state.showRetryButton) View.VISIBLE else View.GONE
+            pageButton.visibility = if (state.showReleasePageButton) View.VISIBLE else View.GONE
             syncButtons()
         }
 
         private fun startUpdate() {
             if (!interaction.canStartUpdate || !alive()) return
             val a = activityRef.get() ?: return
-            statusOverride = null
             val play = deferredPlay
             if (play?.hasDownloadedPlayUpdate() == true) {
                 play.restartForPlayUpdate(this)

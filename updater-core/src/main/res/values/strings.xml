@@ -26,4 +26,10 @@
     <string name="appupdater_unknown_sources_unavailable">無法開啟系統設定，請到「設定 → 應用程式 → 特殊應用程式存取權 → 安裝未知的應用程式」允許本 App</string>
     <string name="appupdater_notes_title">更新說明</string>
     <string name="appupdater_notes_ok">知道了</string>
+    <string name="appupdater_retry">重試</string>
+    <string name="appupdater_current_version_notes">本版更新內容</string>
+    <string name="appupdater_new_version_notes">新版 %1$s 更新內容</string>
+    <string name="appupdater_about_title">關於與更新</string>
+    <string name="appupdater_github_page">GitHub 專案頁面</string>
+    <string name="appupdater_update_available_badge">有新版本可用</string>
 </resources>
