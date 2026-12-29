@@ -63,6 +63,41 @@ git commit -m "Update AppUpdater to vX.Y.Z"
 - 便利指令：`releaseGithub`（= `assembleGithubRelease`）、`releasePlay`（= `bundlePlayRelease`）。
 - 自動檢查所有 `play` variant（`assemblePlayDebug`／`assemblePlayRelease`／`bundlePlayRelease`／`releasePlay`／`check`）合併後的 `AndroidManifest.xml`，若含 `REQUEST_INSTALL_PACKAGES` 直接讓建置失敗。
 
+### 逐欄位覆寫簽章設定
+
+除了指定 properties 檔，也可以逐欄位提供簽章資料。可以只用這些欄位（不需要 properties 檔），也可以只覆寫其中幾個欄位，其餘沿用檔案內容。
+
+| 欄位 | Gradle 參數 | 預設環境變數 | app 專用環境變數（`signingEnvPrefix = "MOBILEBARCODE"`） |
+| --- | --- | --- | --- |
+| `storeFile` | `-Pappupdater.storeFile=...` | `APPUPDATER_STORE_FILE` | `MOBILEBARCODE_STORE_FILE` |
+| `storePassword` | `-Pappupdater.storePassword=...` | `APPUPDATER_STORE_PASSWORD` | `MOBILEBARCODE_STORE_PASSWORD` |
+| `keyAlias` | `-Pappupdater.keyAlias=...` | `APPUPDATER_KEY_ALIAS` | `MOBILEBARCODE_KEY_ALIAS` |
+| `keyPassword` | `-Pappupdater.keyPassword=...` | `APPUPDATER_KEY_PASSWORD` | `MOBILEBARCODE_KEY_PASSWORD` |
+
+每個欄位的優先順序（空白值視為未設定）：
+1. Gradle 參數 `appupdater.storeFile` 等（`-P`、`gradle.properties`，或 Gradle 自己的 `ORG_GRADLE_PROJECT_…` 環境變數）
+2. app 專用前綴環境變數 `<PREFIX>_STORE_FILE` 等
+3. 預設環境變數 `APPUPDATER_STORE_FILE` 等
+4. properties 檔內的值
+
+Kotlin DSL（`app/build.gradle.kts`）：
+```kotlin
+appUpdaterApp {
+    signingPropertiesPath.set("/home/box/keystores/mobilebarcode-release.properties") // 選填
+    signingEnvPrefix.set("MOBILEBARCODE")
+}
+```
+
+Groovy DSL（`app/build.gradle`）：
+```groovy
+appUpdaterApp {
+    signingPropertiesPath = '/home/box/keystores/fishtts.properties' // 選填
+    signingEnvPrefix = 'FISHTTS'
+}
+```
+
+由環境變數或 Gradle 參數提供的相對 `storeFile` 路徑，以目前 Gradle 模組目錄為基準；properties 檔內的相對路徑仍以該檔案所在目錄為基準。合併後缺少任何欄位、或 keystore 不存在時，release **維持未簽章，不會讓建置失敗**。請不要把密碼寫進會 commit 的檔案。
+
 ### Kotlin DSL 接法
 
 `settings.gradle.kts`：
@@ -97,6 +132,7 @@ plugins {
 appUpdaterApp {
     signingPropertiesPath.set("/home/box/keystores/myapp.properties")
     signingPropertiesEnvVar.set("MYAPP_SIGNING_PROPERTIES") // 選用
+    // signingEnvPrefix.set("MYAPP") // 選用逐欄位環境變數前綴
     // compileSdk.set(35)  // 選用覆寫，預設 35
     // targetSdk.set(35)   // 選用覆寫，預設 35
 }
@@ -148,6 +184,7 @@ plugins {
 appUpdaterApp {
     signingPropertiesPath = '/home/box/keystores/fishtts.properties'
     signingPropertiesEnvVar = 'FISHTTS_SIGNING_PROPERTIES'
+    signingEnvPrefix = 'FISHTTS' // 選用：FISHTTS_STORE_FILE 等逐欄位環境變數
 }
 
 android {
@@ -288,6 +325,22 @@ TopAppBar(
 ```
 
 `UpdateIconButton` 沒有圖示參數，固定使用 `system_update`，點擊開啟 `showDialog`。
+
+#### 所有入口共用的更新狀態
+
+`UpdateMenuItem`、`AboutUpdateView`、`UpdateIconButton`、`AboutUpdateSection` 都觀察同一個 `Updater.updateState`。安靜檢查、手動檢查、更新視窗內的檢查，以及下載狀態改變時，所有入口會立即更新小紅點與版本副標題，不必等畫面回到前景。離開畫面時元件會自動取消訂閱。
+
+自訂畫面也可以訂閱（`updater-core` 不依賴協程）：
+```kotlin
+val updater = Updater.get(this)
+val listener = UpdateStateListener { state ->
+    // state.hasUpdate、state.latestInfo、state.downloadState；在主執行緒呼叫
+}
+updater.addUpdateStateListener(listener)
+val current = updater.updateState // 訂閱前／目前的狀態
+// 不再需要時：
+updater.removeUpdateStateListener(listener)
+```
 
 ### 3. 直接呼叫 `Updater` API
 ```kotlin

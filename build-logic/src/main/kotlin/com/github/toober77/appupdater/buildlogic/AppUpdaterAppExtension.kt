@@ -18,4 +18,7 @@ abstract class AppUpdaterAppExtension {
 
     /** 可覆寫 signingPropertiesPath 的自訂環境變數名稱（例如 "FISHTTS_SIGNING_PROPERTIES"） */
     abstract val signingPropertiesEnvVar: Property<String>
+
+    /** app 專用的簽章環境變數前綴，例如 "MOBILEBARCODE" → MOBILEBARCODE_STORE_FILE */
+    abstract val signingEnvPrefix: Property<String>
 }

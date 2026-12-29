@@ -27,4 +27,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // JVM 單元測試需要真正的 org.json 實作（android.jar 內的是 stub）
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }

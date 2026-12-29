@@ -140,6 +140,7 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
                 dismissed = true
                 UpdaterDialogs.remove(this)
                 if (downloading) updater.cancelUpdate()
+                updater.refreshSharedState()
             }
             dialog.show()
             UpdaterDialogs.add(this)
@@ -159,6 +160,8 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
             render()
             try {
                 updater.checkNow { result ->
+                    // 視窗已關閉也要更新共用狀態，讓所有入口同步
+                    updater.refreshSharedState()
                     val applyResult = interaction.finishCheck()
                     if (!alive()) return@checkNow
                     syncButtons()
@@ -263,6 +266,7 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
 
         override fun onDownloadStarted(totalBytes: Long) {
             interaction.beginDownload()
+            updater.refreshSharedState(UpdateDownloadState.DOWNLOADING)
             if (!alive()) return
             progress.visibility = View.VISIBLE
             progress.isIndeterminate = totalBytes <= 0
@@ -299,20 +303,24 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
         }
 
         override fun onInstallLaunched() {
+            updater.refreshSharedState(UpdateDownloadState.INSTALL_LAUNCHED)
             endDownload()
             if (alive()) dialog.dismiss()
         }
 
         override fun onAwaitingInstallPermission() {
+            updater.refreshSharedState(UpdateDownloadState.AWAITING_INSTALL_PERMISSION)
             endDownload()
         }
 
         override fun onDownloadCancelled() {
+            updater.refreshSharedState(UpdateDownloadState.CANCELLED)
             endDownload()
             if (alive()) statusText.setText(R.string.appupdater_download_cancelled)
         }
 
         override fun onFailed(message: String) {
+            updater.refreshSharedState(UpdateDownloadState.FAILED)
             endDownload()
             if (alive()) statusText.text = message
         }

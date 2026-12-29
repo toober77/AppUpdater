@@ -19,6 +19,7 @@ import com.github.toober77.appupdater.CheckResult
 import com.github.toober77.appupdater.UpdateActionListener
 import com.github.toober77.appupdater.UpdateInfo
 import com.github.toober77.appupdater.UpdateLogic
+import com.github.toober77.appupdater.UpdateDownloadState
 import com.github.toober77.appupdater.UpdateSource
 import com.github.toober77.appupdater.Updater
 import java.io.File
@@ -86,6 +87,7 @@ class GithubUpdater(context: Context) : Updater(context) {
     }
 
     private val checkLock = Any()
+    internal var openHttpConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
 
     /** repo，例如 "toober77/MobileBarcode"；未設定時為 null */
     val repo: String?
@@ -154,6 +156,7 @@ class GithubUpdater(context: Context) : Updater(context) {
                 }
             }
             val has = hasUpdate()
+            publishUpdateState()
             runOnMain { callback(has) }
         }
     }
@@ -171,13 +174,14 @@ class GithubUpdater(context: Context) : Updater(context) {
             } catch (e: Exception) {
                 CheckResult.Failed(hasUpdate(), e)
             }
+            publishUpdateState()
             runOnMain { callback(result) }
         }
     }
 
     private fun fetchLatest(): GithubRelease {
         val r = repo ?: throw IOException("尚未設定 GitHub repo（manifest meta-data ${GithubUpdaterConfig.META_REPO} 或 GithubUpdaterConfig.configure）")
-        val c = URL(GithubReleaseLogic.latestReleaseUrl(r)).openConnection() as HttpURLConnection
+        val c = openHttpConnection(URL(GithubReleaseLogic.latestReleaseUrl(r)))
         try {
             c.connectTimeout = 10_000
             c.readTimeout = 10_000
@@ -249,6 +253,7 @@ class GithubUpdater(context: Context) : Updater(context) {
     private fun abortInstall(file: File, listener: UpdateActionListener?) {
         downloading.set(false)
         file.delete()
+        publishUpdateState(UpdateDownloadState.CANCELLED)
         listener?.onDownloadCancelled()
     }
 
@@ -277,6 +282,7 @@ class GithubUpdater(context: Context) : Updater(context) {
             }
             .setNegativeButton(com.github.toober77.appupdater.R.string.appupdater_cancel, null)
             .show()
+        publishUpdateState(UpdateDownloadState.AWAITING_INSTALL_PERMISSION)
         listener?.onAwaitingInstallPermission()
     }
 
@@ -339,6 +345,7 @@ class GithubUpdater(context: Context) : Updater(context) {
         val token = AtomicBoolean(false)
         downloadCancelled = token
         cancelled.set(false)
+        publishUpdateState(UpdateDownloadState.DOWNLOADING)
         val activityRef = WeakReference(activity)
         listener?.onDownloadStarted(release.apkSize)
         executor.execute {
@@ -362,6 +369,7 @@ class GithubUpdater(context: Context) : Updater(context) {
                     downloading.set(false)
                     val a = activityRef.get()
                     if (a == null || a.isFinishing || a.isDestroyed) {
+                        publishUpdateState(UpdateDownloadState.DOWNLOADED)
                         listener?.onFailed("畫面已關閉，請重新操作")
                         return@runOnMain
                     }
@@ -382,6 +390,7 @@ class GithubUpdater(context: Context) : Updater(context) {
                 val wasCancelled = cancelled.get() || e is DownloadCancelledException
                 downloading.set(false)
                 runOnMain {
+                    publishUpdateState(if (wasCancelled) UpdateDownloadState.CANCELLED else UpdateDownloadState.FAILED)
                     if (wasCancelled) listener?.onDownloadCancelled() else listener?.onFailed(errorMessage(e))
                 }
             }
@@ -396,7 +405,7 @@ class GithubUpdater(context: Context) : Updater(context) {
         try {
             while (true) {
                 if (cancelled.get()) throw DownloadCancelledException()
-                val c = URL(u).openConnection() as HttpURLConnection
+                val c = openHttpConnection(URL(u))
                 activeConn = c
                 c.connectTimeout = 15_000
                 c.readTimeout = 30_000
@@ -473,6 +482,7 @@ class GithubUpdater(context: Context) : Updater(context) {
                 return
             }
             activity.startActivity(intent)
+            publishUpdateState(UpdateDownloadState.INSTALL_LAUNCHED)
             listener?.onInstallLaunched()
         } catch (e: ActivityNotFoundException) {
             listener?.onFailed("無法開啟系統安裝畫面")

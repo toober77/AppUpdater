@@ -74,25 +74,31 @@ class AppUpdaterAndroidAppPlugin : Plugin<Project> {
                 customEnvVarName = extension.signingPropertiesEnvVar.orNull,
                 extensionPath = extension.signingPropertiesPath.orNull,
             )
-            if (propsPath != null) {
-                val creds = SigningConfigResolver.load(project.file(propsPath))
-                if (creds != null) {
-                    val releaseSigning = dsl.signingConfigs.maybeCreate("release").apply {
-                        storeFile = creds.storeFile
-                        storePassword = creds.storePassword
-                        keyAlias = creds.keyAlias
-                        keyPassword = creds.keyPassword
-                    }
-                    val releaseBuildType = dsl.buildTypes.getByName("release")
-                    if (releaseBuildType.signingConfig == null) {
-                        releaseBuildType.signingConfig = releaseSigning
-                    }
-                } else {
-                    project.logger.info(
-                        "[AppUpdater] 找不到有效的簽章設定檔（{}），release 將不簽章。",
-                        propsPath,
-                    )
+            val propsFile = try {
+                propsPath?.let { project.file(it) }
+            } catch (_: Exception) {
+                null
+            }
+            val creds = SigningConfigResolver.resolve(
+                propertiesFile = propsFile,
+                projectDir = project.projectDir,
+                envPrefix = extension.signingEnvPrefix.orNull,
+                gradleLookup = { name -> project.providers.gradleProperty(name).orNull },
+                envLookup = { name -> project.providers.environmentVariable(name).orNull },
+            )
+            if (creds != null) {
+                val releaseSigning = dsl.signingConfigs.maybeCreate("release").apply {
+                    storeFile = creds.storeFile
+                    storePassword = creds.storePassword
+                    keyAlias = creds.keyAlias
+                    keyPassword = creds.keyPassword
                 }
+                val releaseBuildType = dsl.buildTypes.getByName("release")
+                if (releaseBuildType.signingConfig == null) {
+                    releaseBuildType.signingConfig = releaseSigning
+                }
+            } else {
+                project.logger.info("[AppUpdater] 找不到完整有效的簽章設定，release 將不簽章。")
             }
         }
 

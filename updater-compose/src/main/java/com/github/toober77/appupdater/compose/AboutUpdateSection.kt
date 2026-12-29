@@ -47,12 +47,12 @@ private val IconSize = 24.dp
 private val DotSize = 8.dp
 
 private class UpdateEntryState(val updater: Updater) {
-    var hasUpdate by mutableStateOf(updater.hasUpdate())
-    var latestVersion by mutableStateOf(updater.cachedUpdateInfo()?.latestVersion)
+    var shared by mutableStateOf(updater.updateState)
+    val hasUpdate: Boolean get() = shared.hasUpdate
+    val latestVersion: String? get() = shared.latestInfo?.latestVersion
 
     fun refreshFromCache() {
-        hasUpdate = updater.hasUpdate()
-        latestVersion = updater.cachedUpdateInfo()?.latestVersion
+        shared = updater.updateState
     }
 }
 
@@ -60,6 +60,12 @@ private class UpdateEntryState(val updater: Updater) {
 private fun rememberUpdateEntryState(checkQuietly: Boolean): UpdateEntryState {
     val context = LocalContext.current
     val state = remember(context) { UpdateEntryState(Updater.get(context)) }
+    DisposableEffect(state) {
+        val listener = com.github.toober77.appupdater.UpdateStateListener { state.shared = it }
+        state.updater.addUpdateStateListener(listener)
+        state.refreshFromCache()
+        onDispose { state.updater.removeUpdateStateListener(listener) }
+    }
     LaunchedEffect(state, checkQuietly) {
         if (checkQuietly) {
             state.updater.checkQuietly { state.refreshFromCache() }

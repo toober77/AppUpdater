@@ -54,6 +54,73 @@ abstract class Updater protected constructor(context: Context) {
     /** 開啟最新版本的發佈頁（GitHub）或 Play 商店頁 */
     abstract fun openReleasePage(context: Context)
 
+    private val stateLock = Any()
+    private var sharedState: UpdateState? = null
+    private var sharedDownloadState: UpdateDownloadState? = null
+    private val stateListeners = java.util.concurrent.CopyOnWriteArrayList<UpdateStateListener>()
+
+    /** 最後已知的共用更新狀態（不連網）。工具列與設定頁入口都會觀察這個狀態。 */
+    val updateState: UpdateState
+        get() = synchronized(stateLock) {
+            sharedState ?: snapshotState().also { sharedState = it }
+        }
+
+    /** 訂閱共用更新狀態；狀態改變時在主執行緒通知。記得呼叫 [removeUpdateStateListener] 取消訂閱。 */
+    fun addUpdateStateListener(listener: UpdateStateListener) {
+        updateState
+        stateListeners.addIfAbsent(listener)
+    }
+
+    fun removeUpdateStateListener(listener: UpdateStateListener) {
+        stateListeners.remove(listener)
+    }
+
+    private fun snapshotState(): UpdateState {
+        val download = sharedDownloadState
+            ?: if ((this as? DeferredPlayInstall)?.hasDownloadedPlayUpdate() == true) {
+                UpdateDownloadState.DOWNLOADED
+            } else {
+                UpdateDownloadState.IDLE
+            }
+        return UpdateState(hasUpdate(), cachedUpdateInfo(), download)
+    }
+
+    /** 檢查或下載狀態改變後，依目前快取更新共用狀態並通知訂閱者。 */
+    protected fun publishUpdateState() {
+        publishSharedState(null)
+    }
+
+    /** 更新下載狀態，並同步共用更新狀態。 */
+    protected fun publishUpdateState(downloadState: UpdateDownloadState) {
+        publishSharedState(downloadState)
+    }
+
+    internal fun refreshSharedState() {
+        publishSharedState(null)
+    }
+
+    internal fun refreshSharedState(downloadState: UpdateDownloadState) {
+        publishSharedState(downloadState)
+    }
+
+    private fun publishSharedState(downloadState: UpdateDownloadState?) {
+        val changed = synchronized(stateLock) {
+            if (downloadState != null) sharedDownloadState = downloadState
+            val next = snapshotState()
+            val previous = sharedState
+            sharedState = next
+            previous != next
+        }
+        if (changed && stateListeners.isNotEmpty()) {
+            runOnMain {
+                val current = updateState
+                for (listener in stateListeners) {
+                    listener.onUpdateStateChanged(current)
+                }
+            }
+        }
+    }
+
     /** 顯示預設更新視窗（只有使用者主動點擊時才呼叫） */
     fun showDialog(activity: Activity) {
         showDialog(activity, dialogPresenter ?: DefaultUpdateDialog)

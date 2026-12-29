@@ -33,6 +33,8 @@ class AboutUpdateView @JvmOverloads constructor(
     private var explicitGithubRepo: String? = null
     private var autoCheck = true
     private var updaterOverride: Updater? = null
+    private var observedUpdater: Updater? = null
+    private val stateListener = UpdateStateListener { renderState(it) }
 
     init {
         orientation = VERTICAL
@@ -112,18 +114,34 @@ class AboutUpdateView @JvmOverloads constructor(
 
     internal fun bindUpdaterForTest(updater: Updater) {
         updaterOverride = updater
+        if (isAttachedToWindow) observe()
         refresh()
     }
 
     /** 依快取更新小紅點與版本副標題（不連網） */
     fun refresh() {
         val up = resolveUpdater()
-        val has = up?.hasUpdate() == true
+        up?.refreshSharedState()
+        renderState(up?.updateState)
+    }
+
+    private fun renderState(state: UpdateState?) {
+        val up = resolveUpdater()
+        val has = state?.hasUpdate == true
         iconView.setHasUpdate(has)
         val current = up?.currentVersion ?: readVersionName()
-        val latest = if (has) up?.cachedUpdateInfo()?.latestVersion else null
+        val latest = if (has) state?.latestInfo?.latestVersion else null
         subtitleView.text = UpdateEntryUi.versionSubtitle(context, current, latest, has)
         githubRow.visibility = if (githubUrl() != null) View.VISIBLE else View.GONE
+    }
+
+    private fun observe() {
+        val up = resolveUpdater()
+        if (observedUpdater !== up) {
+            observedUpdater?.removeUpdateStateListener(stateListener)
+            observedUpdater = up
+            up?.addUpdateStateListener(stateListener)
+        }
     }
 
     internal fun isDotVisible(): Boolean = iconView.isDotVisible()
@@ -136,10 +154,17 @@ class AboutUpdateView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (isInEditMode) return
+        observe()
         refresh()
         if (autoCheck) {
             resolveUpdater()?.checkQuietly { if (isAttachedToWindow) refresh() }
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        observedUpdater?.removeUpdateStateListener(stateListener)
+        observedUpdater = null
+        super.onDetachedFromWindow()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {

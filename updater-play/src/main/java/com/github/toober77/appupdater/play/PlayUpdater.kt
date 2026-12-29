@@ -22,6 +22,7 @@ import com.github.toober77.appupdater.CheckResult
 import com.github.toober77.appupdater.UpdateActionListener
 import com.github.toober77.appupdater.UpdateInfo
 import com.github.toober77.appupdater.UpdateLogic
+import com.github.toober77.appupdater.UpdateDownloadState
 import com.github.toober77.appupdater.UpdateSource
 import com.github.toober77.appupdater.Updater
 import com.google.android.play.core.appupdate.AppUpdateInfo
@@ -122,6 +123,7 @@ class PlayUpdater(context: Context) : Updater(context), DeferredPlayInstall {
             edit.putBoolean(KEY_FLEXIBLE_PENDING, false)
         }
         edit.apply()
+        if (downloaded) publishUpdateState(UpdateDownloadState.DOWNLOADED) else publishUpdateState()
         runOnMain {
             if (downloaded) observeProcess()
             UpdaterDialogs.notifyPlayDownloadedChanged(this)
@@ -217,6 +219,7 @@ class PlayUpdater(context: Context) : Updater(context), DeferredPlayInstall {
                     prefs.edit().putBoolean(KEY_FLEXIBLE_PENDING, true).apply()
                     observeProcess()
                     watchFlexibleDownload(listener)
+                    publishUpdateState(UpdateDownloadState.DOWNLOADING)
                 }
                 try {
                     val started = manager.startUpdateFlowForResult(
@@ -303,6 +306,7 @@ class PlayUpdater(context: Context) : Updater(context), DeferredPlayInstall {
                                 .putLong(KEY_DOWNLOADED_FROM, currentVersionCode)
                                 .putBoolean(KEY_HAS_UPDATE, true)
                                 .apply()
+                            publishUpdateState(UpdateDownloadState.DOWNLOADED)
                             observeProcess()
                             handleDownloaded()
                         }
@@ -313,6 +317,10 @@ class PlayUpdater(context: Context) : Updater(context), DeferredPlayInstall {
                                 .putBoolean(KEY_FLEXIBLE_PENDING, false)
                                 .remove(KEY_DOWNLOADED_FROM)
                                 .apply()
+                            publishUpdateState(
+                                if (state.installStatus() == InstallStatus.FAILED) UpdateDownloadState.FAILED
+                                else UpdateDownloadState.CANCELLED,
+                            )
                         }
                     }
                 }
