@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 註冊 Play 版 Updater 實作（不使用反射） -->
+        <provider
+            android:name="com.github.toober77.appupdater.play.PlayUpdaterInitProvider"
+            android:authorities="${applicationId}.appupdater.play-init"
+            android:exported="false"
+            android:initOrder="90" />
+    </application>
+</manifest>

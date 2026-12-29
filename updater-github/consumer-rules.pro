@@ -1,0 +1,2 @@
+-keep class com.github.toober77.appupdater.github.GithubUpdaterInitProvider { *; }
+-keep class com.github.toober77.appupdater.github.AppUpdaterFileProvider { *; }

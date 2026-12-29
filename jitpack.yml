@@ -1,0 +1,7 @@
+jdk:
+  - openjdk17
+before_install:
+  - sdk install java 17.0.9-tem || true
+  - sdk use java 17.0.9-tem || true
+install:
+  - ./gradlew :updater-core:publishToMavenLocal :updater-github:publishToMavenLocal :updater-play:publishToMavenLocal -x test --no-daemon

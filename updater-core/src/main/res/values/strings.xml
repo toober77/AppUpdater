@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appupdater_title">應用程式更新</string>
+    <string name="appupdater_current_version">目前版本：%1$s</string>
+    <string name="appupdater_latest_version">最新版本：%1$s</string>
+    <string name="appupdater_not_checked">尚未檢查更新</string>
+    <string name="appupdater_checking">檢查中…</string>
+    <string name="appupdater_up_to_date">目前已是最新版本</string>
+    <string name="appupdater_available">有新版本可以使用</string>
+    <string name="appupdater_check_failed">檢查更新失敗，請確認網路連線後再試</string>
+    <string name="appupdater_check">檢查更新</string>
+    <string name="appupdater_download_install">下載並安裝</string>
+    <string name="appupdater_update">更新</string>
+    <string name="appupdater_close">關閉</string>
+    <string name="appupdater_cancel">取消</string>
+    <string name="appupdater_downloading">下載中… %1$s</string>
+    <string name="appupdater_downloading_unknown">下載中… %1$s</string>
+    <string name="appupdater_download_cancelled">已取消下載</string>
+    <string name="appupdater_open_release_page">在 GitHub 查看發佈頁</string>
+    <string name="appupdater_open_play">前往 Google Play</string>
+    <string name="appupdater_unknown_sources_title">需要允許安裝應用程式</string>
+    <string name="appupdater_unknown_sources_message">要安裝更新，請先允許「%1$s」安裝應用程式：按「前往設定」→ 開啟「允許來自此來源的應用程式」，返回後會自動繼續安裝。</string>
+    <string name="appupdater_go_settings">前往設定</string>
+    <string name="appupdater_unknown_sources_unavailable">無法開啟系統設定，請到「設定 → 應用程式 → 特殊應用程式存取權 → 安裝未知的應用程式」允許本 App</string>
+    <string name="appupdater_notes_title">更新說明</string>
+    <string name="appupdater_notes_ok">知道了</string>
+</resources>

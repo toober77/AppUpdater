@@ -1,0 +1,1 @@
+-keep class com.github.toober77.appupdater.play.PlayUpdaterInitProvider { *; }
