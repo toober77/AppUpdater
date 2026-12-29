@@ -17,18 +17,25 @@ HY（toober77）各 Android app 共用的「檢查更新」library，取代每�
 - 自動檢查每天最多一次，結果會快取；失敗就安靜略過。
 - 更新說明只在「從桌面圖示開啟」且「更新後第一次開」時顯示一次。
 
-## 安裝（JitPack）
+## 安裝（git submodule）
 
-`settings.gradle.kts`：
-```kotlin
-dependencyResolutionManagement {
-    repositories {
-        google()
-        mavenCentral()
-        maven("https://jitpack.io")
-    }
-}
+在 app repo 的根目錄加入 submodule，並固定在指定的 tag：
+```bash
+git submodule add https://github.com/toober77/AppUpdater.git AppUpdater
+cd AppUpdater && git checkout v1.0.1
+cd ..
+git add .gitmodules AppUpdater
+git commit -m "Add AppUpdater submodule v1.0.1"
 ```
+
+`settings.gradle.kts`（只需要原本的 `google()` 和 `mavenCentral()`）：
+```kotlin
+include(":updater-core", ":updater-github", ":updater-play")
+project(":updater-core").projectDir = file("AppUpdater/updater-core")
+project(":updater-github").projectDir = file("AppUpdater/updater-github")
+project(":updater-play").projectDir = file("AppUpdater/updater-play")
+```
+submodule 只會使用上面三個模組，AGP 與 Kotlin 的版本由 app 自己的根目錄 `build.gradle.kts` 決定。不要把 `sample` 加進來。
 
 `app/build.gradle.kts`：
 ```kotlin
@@ -40,16 +47,31 @@ android {
     }
 }
 
-val updaterVersion = "v1.0.0" // 固定版本，不要用 main-SNAPSHOT
-
 dependencies {
     // GitHub 版：查 GitHub Release + 下載 APK + 安裝
-    "githubImplementation"("com.github.toober77.AppUpdater:updater-github:$updaterVersion")
+    "githubImplementation"(project(":updater-github"))
     // Play 版：In-App Updates，或打開 Play 商店頁
-    "playImplementation"("com.github.toober77.AppUpdater:updater-play:$updaterVersion")
+    "playImplementation"(project(":updater-play"))
 }
 ```
-`updater-core` 會自動帶入，不用另外寫。
+`updater-core` 會自動帶入，app 不用另外引用它，但 `settings.gradle.kts` 仍要 include 三個模組。
+
+### 下載含 submodule 的 app
+```bash
+git clone --recursive <app repo 網址>
+
+# 已經下載好的 app：
+git submodule update --init
+```
+
+### 升級
+切換到新的 tag 後，提交 app repo 記錄的 submodule 版本：
+```bash
+cd AppUpdater && git fetch --tags && git checkout vX.Y.Z
+cd ..
+git add AppUpdater
+git commit -m "Update AppUpdater to vX.Y.Z"
+```
 
 ### 設定 GitHub repo（只有 github 版需要）
 在 `app/src/github/AndroidManifest.xml` 加上 meta-data：
@@ -62,7 +84,7 @@ dependencies {
     </application>
 </manifest>
 ```
-或在程式中設定（優先於 manifest）：
+或在程式中設定（優先於 manifest，此類別只在 github 版可用）：
 ```kotlin
 GithubUpdaterConfig.configure("toober77/MobileBarcode") // 第二個參數可指定偏好的 APK 檔名前綴，預設為 repo 名稱
 ```
@@ -177,6 +199,15 @@ tasks.register("releasePlay") {
 
 ## 環境需求
 - minSdk 26、compileSdk 35、Kotlin、JDK 17。
+
+## 從舊的更新程式遷移
+
+接上後移除 app 自己的舊程式碼：
+
+- `app/src/github/` 裡的 UpdateChecker、UpdateLogic、UpdateUi、UpdateManager、UpdateNetwork、UpdateStore、UpdateViewModel、UpdateDialog、ApkDownloader、ApkInstaller 等，以及 `app/src/play/` 裡對應的空實作。其他跟更新無關的檔案請保留。
+- 舊的 `app/src/github/res/xml/file_paths.xml`（若 app 其他功能還有使用，請保留）。
+- `app/src/github/AndroidManifest.xml` 裡原本只給更新用的 `REQUEST_INSTALL_PACKAGES` 和 FileProvider；`INTERNET` 若 app 其他功能也需要，請保留。lib 會自動合併自己需要的權限和 FileProvider。
+- 小紅點的畫面留在 app，改成讀取 `Updater.get(this).hasUpdate()`。
 
 ## 範例
 `sample/` 模組示範 github／play 兩個 flavor 的接法（不發佈）。

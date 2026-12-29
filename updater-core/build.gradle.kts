@@ -11,11 +11,6 @@ android {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
     }
-    publishing {
-        singleVariant("release") {
-            withSourcesJar()
-        }
-    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -28,5 +23,3 @@ android {
 dependencies {
     testImplementation("junit:junit:4.13.2")
 }
-
-apply(from = rootProject.file("publish.gradle.kts"))
