@@ -30,6 +30,8 @@
     <string name="appupdater_current_version_notes">本版更新內容</string>
     <string name="appupdater_new_version_notes">新版 %1$s 更新內容</string>
     <string name="appupdater_about_title">關於與更新</string>
-    <string name="appupdater_github_page">GitHub 專案頁面</string>
+    <string name="appupdater_github_page">GitHub 頁面</string>
+    <string name="appupdater_version_current">目前 %1$s</string>
+    <string name="appupdater_version_current_with_update">目前 %1$s・有新版 %2$s</string>
     <string name="appupdater_update_available_badge">有新版本可用</string>
 </resources>

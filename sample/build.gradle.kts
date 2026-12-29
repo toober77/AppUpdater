@@ -1,10 +1,11 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("com.github.toober77.appupdater.android-app")
 }
 
-// 範例 app：示範 build-logic 外掛 + github / play 兩個 flavor + AboutUpdateView 與 UpdateBadge（不會發佈）
+// 範例 app：示範 build-logic 外掛 + github / play 兩個 flavor + 工具列更新圖示與設定頁 AboutUpdateView（不會發佈）
 android {
     namespace = "com.github.toober77.appupdater.sample"
 
@@ -36,9 +37,17 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
+    buildFeatures {
+        compose = true
+    }
 }
 
 dependencies {
     "githubImplementation"(project(":updater-github"))
     "playImplementation"(project(":updater-play"))
+    // 只為了示範 Compose 版元件；View 版 app 不需要
+    implementation(project(":updater-compose"))
+    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.9.3")
 }

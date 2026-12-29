@@ -2,7 +2,6 @@ package com.github.toober77.appupdater
 
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
@@ -11,11 +10,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * 設定頁「關於與更新」自訂 View（零額外 UI 依賴，支援 XML 與程式建構，github／play 兩版共用）：
- * - 顯示目前版本名稱
- * - 單一「檢查更新」列（含小紅點；點了才開啟共用更新視窗，絕不自動跳出）
- * - 「GitHub 專案頁面」列（讀取 manifest meta-data GITHUB_REPO 或手動設定；play 版無設定時自動隱藏）
- * - 不另設「查看更新說明」列：本版更新內容整合在更新視窗內顯示
+ * 設定頁底部的「關於與更新」區塊（View 版，零額外 UI 依賴，github／play 共用）。版面由 lib 固定：
+ * - 標題「關於與更新」
+ * - 第 1 列：更新圖示（有新版時右上角小紅點）＋「檢查更新」＋「目前 vX.Y.Z」／「目前 vX.Y.Z・有新版 vA.B.C」。點擊開啟共用更新視窗。
+ * - 第 2 列：「GitHub 頁面」，只在 github 版且有設定 GITHUB_REPO 時顯示，play 版隱藏。
+ *
+ * 內容設定（不是外觀）：[setReleaseNotes]、[setReleaseNotesRes]、[setReleaseNotesRawRes]（提供給更新視窗的「本版更新內容」）、
+ * [setGithubRepo]、[setAutoCheck]。
+ * 絕不自動跳出更新視窗。
  */
 class AboutUpdateView @JvmOverloads constructor(
     context: Context,
@@ -23,160 +25,142 @@ class AboutUpdateView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
-    private val titleView: TextView
-    private val versionView: TextView
     private val checkRow: LinearLayout
-    private val redDotView: View
+    private val iconView: UpdateIconView
+    private val subtitleView: TextView
     private val githubRow: LinearLayout
 
     private var explicitGithubRepo: String? = null
-    private var checkQuietlyOnAttach: Boolean = true
+    private var autoCheck = true
     private var updaterOverride: Updater? = null
 
     init {
         orientation = VERTICAL
-        val pad = dp(16)
-        setPadding(pad, pad, pad, pad)
-        background = GradientDrawable().apply {
-            cornerRadius = dp(12).toFloat()
-            setColor(0x0D000000)
-        }
+        setPadding(0, dp(8), 0, dp(8))
 
-        titleView = TextView(context).apply {
+        addView(TextView(context).apply {
             setText(R.string.appupdater_about_title)
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, 0, 0, dp(4))
-        }
-        addView(titleView)
-
-        versionView = TextView(context).apply {
             textSize = 14f
-            setPadding(0, 0, 0, dp(8))
-        }
-        addView(versionView)
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(secondaryTextColor())
+            setPadding(dp(16), dp(12), dp(16), dp(4))
+        })
 
-        redDotView = UpdateBadge.createDotView(context, sizeDp = 8)
-        checkRow = createActionRow(
-            labelRes = R.string.appupdater_check,
-            trailingView = redDotView,
-            onClick = { openUpdateDialog() },
-        )
+        iconView = UpdateIconView(context)
+        subtitleView = TextView(context).apply {
+            textSize = 14f
+            setTextColor(secondaryTextColor())
+        }
+        val texts = LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(TextView(context).apply {
+                setText(R.string.appupdater_check)
+                textSize = 16f
+                setTextColor(primaryTextColor())
+            })
+            addView(subtitleView)
+        }
+        checkRow = createRow(onClick = { openUpdateDialog() }).apply {
+            addView(iconView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(16)
+            })
+            addView(texts, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        }
         addView(checkRow)
 
-        githubRow = createActionRow(
-            labelRes = R.string.appupdater_github_page,
-            trailingView = null,
-            onClick = { openGithubPage() },
-        )
+        githubRow = createRow(onClick = { openGithubPage() }).apply {
+            addView(spacerForIcon())
+            addView(TextView(context).apply {
+                setText(R.string.appupdater_github_page)
+                textSize = 16f
+                setTextColor(primaryTextColor())
+            })
+        }
         addView(githubRow)
 
-        if (!isInEditMode) {
-            refreshStaticViews()
+        if (isInEditMode) {
+            subtitleView.text = context.getString(R.string.appupdater_version_current, "v1.0.0")
+            githubRow.visibility = View.GONE
         } else {
-            versionView.text = context.getString(R.string.appupdater_current_version, "v1.0.0")
+            refresh()
         }
     }
 
-    /**
-     * 設定本版更新說明（供更新視窗顯示）、GitHub repo 覆寫，以及是否於畫面附加時自動靜默檢查。
-     */
-    @JvmOverloads
-    fun configure(
-        releaseNotes: CharSequence? = null,
-        releaseNotesRes: Int? = null,
-        releaseNotesRawRes: Int? = null,
-        githubRepo: String? = null,
-        checkQuietlyOnAttach: Boolean = true,
-    ) {
-        when {
-            releaseNotes != null -> ReleaseNotes.setCurrentNotes(releaseNotes)
-            releaseNotesRes != null -> ReleaseNotes.setCurrentNotes(releaseNotesRes)
-            releaseNotesRawRes != null -> ReleaseNotes.setCurrentNotesRaw(releaseNotesRawRes)
-        }
-        if (githubRepo != null) {
-            explicitGithubRepo = githubRepo
-        }
-        this.checkQuietlyOnAttach = checkQuietlyOnAttach
-        refreshStaticViews()
-        refreshFromCache()
+    /** 本版更新說明，提供給更新視窗的「本版更新內容」 */
+    fun setReleaseNotes(notes: CharSequence) {
+        ReleaseNotes.setCurrentNotes(notes)
     }
 
-    /** 供測試注入假 Updater */
+    fun setReleaseNotesRes(notesRes: Int) {
+        ReleaseNotes.setCurrentNotes(notesRes)
+    }
+
+    fun setReleaseNotesRawRes(rawRes: Int) {
+        ReleaseNotes.setCurrentNotesRaw(rawRes)
+    }
+
+    /** 覆寫 GitHub repo（例如 "toober77/MobileBarcode"）；預設讀 manifest meta-data */
+    fun setGithubRepo(repo: String?) {
+        explicitGithubRepo = repo
+        refresh()
+    }
+
+    /** 是否在加入畫面時安靜檢查一次（預設 true）。 */
+    fun setAutoCheck(enabled: Boolean) {
+        autoCheck = enabled
+    }
+
     internal fun bindUpdaterForTest(updater: Updater) {
         updaterOverride = updater
-        refreshStaticViews()
-        refreshFromCache()
+        refresh()
     }
 
-    /** 依快取更新小紅點（不連網） */
-    fun refreshFromCache() {
-        val up = resolveUpdater() ?: return
-        setHasUpdate(up.hasUpdate())
+    /** 依快取更新小紅點與版本副標題（不連網） */
+    fun refresh() {
+        val up = resolveUpdater()
+        val has = up?.hasUpdate() == true
+        iconView.setHasUpdate(has)
+        val current = up?.currentVersion ?: readVersionName()
+        val latest = if (has) up?.cachedUpdateInfo()?.latestVersion else null
+        subtitleView.text = UpdateEntryUi.versionSubtitle(context, current, latest, has)
+        githubRow.visibility = if (githubUrl() != null) View.VISIBLE else View.GONE
     }
 
-    /** 主動執行一次靜默檢查（受每日節流限制）並更新小紅點 */
-    fun checkQuietly() {
-        val up = resolveUpdater() ?: return
-        up.checkQuietly { hasUpdate -> setHasUpdate(hasUpdate) }
-    }
-
-    internal fun setHasUpdate(hasUpdate: Boolean) {
-        redDotView.visibility = if (hasUpdate) View.VISIBLE else View.GONE
-    }
-
-    internal fun isRedDotVisible(): Boolean = redDotView.visibility == View.VISIBLE
+    internal fun isDotVisible(): Boolean = iconView.isDotVisible()
     internal fun isGithubRowVisible(): Boolean = githubRow.visibility == View.VISIBLE
-    internal fun versionText(): CharSequence = versionView.text
-    internal fun performCheckUpdateClick() { checkRow.performClick() }
+    internal fun subtitleText(): CharSequence = subtitleView.text
+    internal fun performCheckClick() { checkRow.performClick() }
     internal fun performGithubClick() { githubRow.performClick() }
+    internal fun rowCount(): Int = (0 until childCount).count { getChildAt(it).visibility == View.VISIBLE }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (isInEditMode) return
-        refreshStaticViews()
-        refreshFromCache()
-        if (checkQuietlyOnAttach) {
-            checkQuietly()
+        refresh()
+        if (autoCheck) {
+            resolveUpdater()?.checkQuietly { if (isAttachedToWindow) refresh() }
         }
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (hasWindowFocus && !isInEditMode) {
-            refreshFromCache()
-        }
+        if (hasWindowFocus && !isInEditMode) refresh()
     }
 
-    private fun refreshStaticViews() {
-        val version = resolveUpdater()?.currentVersion ?: readVersionName()
-        versionView.text = context.getString(
-            R.string.appupdater_current_version,
-            UpdateLogic.displayVersion(version),
-        )
-        val url = AboutUpdateLogic.resolveGithubUrl(context, explicitGithubRepo)
-        githubRow.visibility = if (url != null) View.VISIBLE else View.GONE
-    }
+    private fun openUpdateDialog() = UpdateEntryUi.openDialog(context, resolveUpdater())
 
-    private fun openUpdateDialog() {
-        val activity = AboutUpdateLogic.findActivity(context) ?: return
-        val up = resolveUpdater() ?: return
-        up.showDialog(activity)
+    private fun githubUrl(): String? {
+        val up = resolveUpdater() ?: return null
+        if (up.source != UpdateSource.GITHUB) return null
+        return AboutUpdateLogic.resolveGithubUrl(context, explicitGithubRepo)
     }
 
     private fun openGithubPage() {
-        val url = AboutUpdateLogic.resolveGithubUrl(context, explicitGithubRepo) ?: return
+        val url = githubUrl() ?: return
         AboutUpdateLogic.openUrl(context, url)
     }
 
-    private fun resolveUpdater(): Updater? {
-        updaterOverride?.let { return it }
-        return try {
-            Updater.get(context)
-        } catch (_: IllegalStateException) {
-            null
-        }
-    }
+    private fun resolveUpdater(): Updater? = updaterOverride ?: UpdateEntryUi.resolveUpdater(context)
 
     private fun readVersionName(): String = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
@@ -184,34 +168,35 @@ class AboutUpdateView @JvmOverloads constructor(
         "?"
     }
 
-    private fun createActionRow(
-        labelRes: Int,
-        trailingView: View?,
-        onClick: () -> Unit,
-    ): LinearLayout {
-        val row = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            isFocusable = true
-            minimumHeight = dp(44)
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            val out = TypedValue()
-            if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)) {
-                setBackgroundResource(out.resourceId)
-            }
-            setOnClickListener { onClick() }
+    private fun createRow(onClick: () -> Unit): LinearLayout = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isClickable = true
+        isFocusable = true
+        minimumHeight = dp(56)
+        setPadding(dp(16), dp(8), dp(16), dp(8))
+        val out = TypedValue()
+        if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)) {
+            setBackgroundResource(out.resourceId)
         }
-        val label = TextView(context).apply {
-            setText(labelRes)
-            textSize = 15f
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        setOnClickListener { onClick() }
+    }
+
+    /** 讓 GitHub 列文字與第 1 列標題對齊（圖示寬度＋間距） */
+    private fun spacerForIcon(): View = View(context).apply {
+        layoutParams = LayoutParams(dp(UpdateEntryUi.ICON_DP) + dp(16), 1)
+    }
+
+    private fun primaryTextColor(): Int = themeColor(android.R.attr.textColorPrimary, 0xFF212121.toInt())
+    private fun secondaryTextColor(): Int = themeColor(android.R.attr.textColorSecondary, 0xFF616161.toInt())
+
+    private fun themeColor(attr: Int, fallback: Int): Int {
+        val tv = TypedValue()
+        if (!context.theme.resolveAttribute(attr, tv, true)) return fallback
+        if (tv.resourceId != 0) {
+            return context.getColorStateList(tv.resourceId)?.defaultColor ?: fallback
         }
-        row.addView(label)
-        if (trailingView != null) {
-            row.addView(trailingView)
-        }
-        return row
+        return if (tv.type in TypedValue.TYPE_FIRST_COLOR_INT..TypedValue.TYPE_LAST_COLOR_INT) tv.data else fallback
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
