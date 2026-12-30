@@ -38,7 +38,7 @@ abstract class Updater protected constructor(context: Context) {
      */
     abstract fun checkQuietly(callback: (hasUpdate: Boolean) -> Unit)
 
-    /** 手動檢查（設定頁「檢查更新」按鈕）：不受每日節流限制，結果會更新快取 */
+    /** 手動檢查（設定頁「應用程式更新」列／更新視窗）：不受每日節流限制，結果會更新快取 */
     abstract fun checkNow(callback: (result: CheckResult) -> Unit)
 
     /**
@@ -51,7 +51,7 @@ abstract class Updater protected constructor(context: Context) {
     /** 取消進行中的下載（GitHub 版）；Play 版不做事 */
     open fun cancelUpdate() {}
 
-    /** 開啟最新版本的發佈頁（GitHub）或 Play 商店頁 */
+    /** 開啟最新版本的發佈頁（GitHub 版 dialog 左下角「GitHub」）或 Play 商店頁（play 版「Google Play」） */
     abstract fun openReleasePage(context: Context)
 
     private val stateLock = Any()

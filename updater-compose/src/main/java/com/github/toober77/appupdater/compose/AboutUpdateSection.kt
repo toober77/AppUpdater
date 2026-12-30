@@ -31,7 +31,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -39,7 +38,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.github.toober77.appupdater.AboutUpdateLogic
 import com.github.toober77.appupdater.R
 import com.github.toober77.appupdater.ReleaseNotes
-import com.github.toober77.appupdater.UpdateSource
 import com.github.toober77.appupdater.Updater
 
 private val RedDotColor = Color(0xFFE53935)
@@ -124,9 +122,9 @@ fun UpdateIconButton(modifier: Modifier = Modifier) {
 }
 
 /**
- * 設定頁底部的「關於與更新」區塊（Compose 版，github／play 共用）。版面由 lib 固定：
- * - 第 1 列：更新圖示（有新版時右上角小紅點）＋「檢查更新」＋版本副標題。點擊開啟共用更新視窗。
- * - 第 2 列：「GitHub 頁面」，只在 github 版且有設定 GITHUB_REPO 時顯示。
+ * 設定頁底部的「應用程式更新」列（Compose 版，github／play 共用）。版面由 lib 固定：
+ * 更新圖示（有新版時右上角小紅點）＋「應用程式更新」＋版本副標題。點擊開啟共用更新視窗；
+ * GitHub／Google Play 連結在視窗左下角，不在設定頁。
  *
  * [releaseNotes] 是本版更新說明內容（不是外觀設定），提供給更新視窗的「本版更新內容」。
  */
@@ -142,19 +140,9 @@ fun AboutUpdateSection(
 
     LaunchedEffect(releaseNotes) { releaseNotes?.let { ReleaseNotes.setCurrentNotes(it) } }
 
-    val githubUrl = remember(context, updater) {
-        if (updater.source == UpdateSource.GITHUB) AboutUpdateLogic.resolveGithubUrl(context) else null
-    }
     val subtitle = versionSubtitle(context, updater.currentVersion, state.latestVersion, state.hasUpdate)
 
     Column(modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(
-            text = stringResource(R.string.appupdater_about_title),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -171,18 +159,6 @@ fun AboutUpdateSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-        if (githubUrl != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { AboutUpdateLogic.openUrl(context, githubUrl) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spacer(Modifier.width(IconSize + 16.dp))
-                Text(stringResource(R.string.appupdater_github_page), style = MaterialTheme.typography.bodyLarge)
             }
         }
     }

@@ -85,13 +85,11 @@ class AboutAndBadgeViewTest {
         val view = AboutUpdateView(activity)
         view.bindUpdaterForTest(fake)
         view.setReleaseNotes("• 本版重點")
-        view.setGithubRepo("toober77/AppUpdater")
 
         assertEquals("目前 v1.2.3・有新版 v2.0.0", view.subtitleText().toString())
         assertTrue(view.isDotVisible())
-        // 標題 + 檢查更新列 + GitHub 列
-        assertEquals(3, view.rowCount())
-        assertTrue(view.isGithubRowVisible())
+        // 只有「應用程式更新」一列（無標題、無 GitHub 列）
+        assertEquals(1, view.rowCount())
         assertEquals(0, presented)
 
         view.performCheckClick()
@@ -109,14 +107,11 @@ class AboutAndBadgeViewTest {
     }
 
     @Test
-    fun aboutView_playFlavorHidesGithubRow() {
+    fun aboutView_playFlavorAlsoSingleRow() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val view = AboutUpdateView(activity)
         view.bindUpdaterForTest(FakeUpdater(activity, source = UpdateSource.PLAY))
-        view.setGithubRepo("toober77/AppUpdater")
-        assertFalse(view.isGithubRowVisible())
-        // 標題 + 檢查更新列
-        assertEquals(2, view.rowCount())
+        assertEquals(1, view.rowCount())
     }
 
     @Test
@@ -135,7 +130,7 @@ class AboutAndBadgeViewTest {
         assertNotNull(action)
         assertTrue(item.isVisible)
         assertEquals(MenuItem.SHOW_AS_ACTION_ALWAYS, item.let { MenuItem.SHOW_AS_ACTION_ALWAYS })
-        assertTrue(action!!.contentDescription.toString().startsWith("檢查更新"))
+        assertTrue(action!!.contentDescription.toString().startsWith("應用程式更新"))
         assertEquals(0, presented)
         action.performClick()
         assertEquals(1, presented)

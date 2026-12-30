@@ -58,17 +58,17 @@ class ComposeSharedStateTest {
                 }
             }
         }
-        compose.onNodeWithContentDescription("檢查更新").assertIsDisplayed()
+        compose.onNodeWithContentDescription("應用程式更新").assertIsDisplayed()
         compose.onNodeWithText("目前 v1.2.3").assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("檢查更新").performClick()
+        compose.onNodeWithContentDescription("應用程式更新").performClick()
         compose.runOnIdle {
             fake.info = UpdateInfo("v2.0.0", isNewer = true)
             fake.pending!!.invoke(CheckResult.Success(fake.info!!))
             ShadowAlertDialog.getLatestAlertDialog().dismiss()
         }
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("檢查更新，有新版本可用").assertIsDisplayed()
+        compose.onNodeWithContentDescription("應用程式更新，有新版本可用").assertIsDisplayed()
         compose.onNodeWithText("目前 v1.2.3・有新版 v2.0.0").assertIsDisplayed()
 
         compose.runOnIdle {
@@ -81,7 +81,7 @@ class ComposeSharedStateTest {
             fake.info = UpdateInfo("v1.2.3", isNewer = false)
             fake.publish()
         }
-        compose.onNodeWithContentDescription("檢查更新").assertIsDisplayed()
+        compose.onNodeWithContentDescription("應用程式更新").assertIsDisplayed()
         compose.onNodeWithText("目前 v1.2.3").assertIsDisplayed()
 
         compose.runOnIdle { visible.value = false }

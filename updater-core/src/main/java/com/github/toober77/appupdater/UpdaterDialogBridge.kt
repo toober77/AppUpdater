@@ -82,7 +82,6 @@ internal object DefaultUpdateDialogLogic {
         val showUpdateButton: Boolean,
         val showRestartButton: Boolean,
         val showRetryButton: Boolean,
-        val showReleasePageButton: Boolean,
     )
 
     fun resolve(
@@ -91,7 +90,6 @@ internal object DefaultUpdateDialogLogic {
         info: UpdateInfo?,
         readyToRestart: Boolean,
         localNotes: String?,
-        source: UpdateSource,
     ): RenderState {
         val cleanLocal = localNotes?.trim().orEmpty()
         val remoteNotes = info?.notes?.trim().orEmpty()
@@ -110,7 +108,6 @@ internal object DefaultUpdateDialogLogic {
                 showUpdateButton = false,
                 showRestartButton = true,
                 showRetryButton = false,
-                showReleasePageButton = false,
             )
         }
 
@@ -123,7 +120,6 @@ internal object DefaultUpdateDialogLogic {
                 showUpdateButton = false,
                 showRestartButton = false,
                 showRetryButton = false,
-                showReleasePageButton = false,
             )
         }
 
@@ -136,7 +132,6 @@ internal object DefaultUpdateDialogLogic {
                 showUpdateButton = false,
                 showRestartButton = false,
                 showRetryButton = true,
-                showReleasePageButton = false,
             )
         }
 
@@ -149,7 +144,6 @@ internal object DefaultUpdateDialogLogic {
                 showUpdateButton = true,
                 showRestartButton = false,
                 showRetryButton = false,
-                showReleasePageButton = source == UpdateSource.GITHUB,
             )
         }
 
@@ -161,7 +155,6 @@ internal object DefaultUpdateDialogLogic {
             showUpdateButton = false,
             showRestartButton = false,
             showRetryButton = false,
-            showReleasePageButton = false,
         )
     }
 }

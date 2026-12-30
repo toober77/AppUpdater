@@ -11,11 +11,11 @@ import com.github.toober77.appupdater.ReleaseNotes
 import com.github.toober77.appupdater.UpdateMenuItem
 import com.github.toober77.appupdater.Updater
 
-/** View 版範例：工具列更新圖示（UpdateMenuItem）＋設定頁底部「關於與更新」（AboutUpdateView） */
+/** View 版範例：工具列更新圖示（UpdateMenuItem）＋設定頁底部「應用程式更新」列（AboutUpdateView） */
 class MainActivity : Activity() {
     private lateinit var aboutView: AboutUpdateView
     private var toolbarEntry: UpdateMenuItem.Handle? = null
-    private val sampleNotes = "• 範例：本版更新內容會直接顯示在更新視窗中\n• 工具列圖示與設定頁「檢查更新」都會開啟同一個更新視窗"
+    private val sampleNotes = "• 範例：本版更新內容會直接顯示在更新視窗中\n• 工具列圖示與設定頁「應用程式更新」都會開啟同一個更新視窗"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,7 +29,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 24, 0, 24)
             addView(TextView(this@MainActivity).apply {
-                text = "設定頁內容…（「關於與更新」放在最下方）"
+                text = "設定頁內容…（「應用程式更新」列放在最下方）"
                 setPadding(48, 24, 48, 24)
             })
             addView(aboutView)

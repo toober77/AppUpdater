@@ -42,8 +42,7 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
         private lateinit var progress: ProgressBar
         private lateinit var retryButton: Button
         private lateinit var updateButton: Button
-        private lateinit var pageButton: Button
-        private lateinit var restartButton: Button
+            private lateinit var restartButton: Button
 
         private val interaction = UpdateDialogInteraction()
         private val checking get() = interaction.checking
@@ -124,16 +123,16 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
                 setOnClickListener { startUpdate() }
             }
             root.addView(restartButton)
-            pageButton = Button(ctx, null, android.R.attr.borderlessButtonStyle).apply {
-                setText(if (updater.source == UpdateSource.GITHUB) R.string.appupdater_open_release_page else R.string.appupdater_open_play)
-                visibility = View.GONE
-                setOnClickListener { updater.openReleasePage(ctx) }
-            }
-            root.addView(pageButton)
 
             dialog = AlertDialog.Builder(ctx)
                 .setTitle(R.string.appupdater_title)
                 .setView(root)
+                // 左下角常駐連結：github 版「GitHub」、play 版「Google Play」
+                .setNeutralButton(
+                    if (updater.source == UpdateSource.GITHUB) R.string.appupdater_open_github
+                    else R.string.appupdater_open_play,
+                    null,
+                )
                 .setNegativeButton(R.string.appupdater_close, null)
                 .create()
             dialog.setOnDismissListener {
@@ -143,6 +142,10 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
                 updater.refreshSharedState()
             }
             dialog.show()
+            // 中性按鈕預設會關閉視窗，改成只開連結、視窗保留
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                updater.openReleasePage(ctx)
+            }
             UpdaterDialogs.add(this)
             latestInfo = updater.cachedUpdateInfo()
             // 使用者打開視窗＝主動查看，立即顯示目前版本與本版更新內容並背景檢查
@@ -204,7 +207,6 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
                 info = latestInfo,
                 readyToRestart = deferredPlay?.hasDownloadedPlayUpdate() == true,
                 localNotes = localNotes,
-                source = updater.source,
             )
 
             if (state.showLatestVersion && latestInfo != null) {
@@ -249,7 +251,6 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
             updateButton.visibility = if (state.showUpdateButton) View.VISIBLE else View.GONE
             restartButton.visibility = if (state.showRestartButton) View.VISIBLE else View.GONE
             retryButton.visibility = if (state.showRetryButton) View.VISIBLE else View.GONE
-            pageButton.visibility = if (state.showReleasePageButton) View.VISIBLE else View.GONE
             syncButtons()
         }
 
