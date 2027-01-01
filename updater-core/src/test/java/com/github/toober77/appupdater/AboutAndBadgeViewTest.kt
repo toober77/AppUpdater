@@ -130,7 +130,7 @@ class AboutAndBadgeViewTest {
         assertNotNull(action)
         assertTrue(item.isVisible)
         assertEquals(MenuItem.SHOW_AS_ACTION_ALWAYS, item.let { MenuItem.SHOW_AS_ACTION_ALWAYS })
-        assertTrue(action!!.contentDescription.toString().startsWith("應用程式更新"))
+        assertTrue(action!!.contentDescription.toString().startsWith("檢查更新"))
         assertEquals(0, presented)
         action.performClick()
         assertEquals(1, presented)

@@ -5,7 +5,7 @@ plugins {
     id("com.github.toober77.appupdater.android-app")
 }
 
-// 範例 app：示範 build-logic 外掛 + github / play 兩個 flavor + 工具列更新圖示與設定頁 AboutUpdateView（不會發佈）
+// 範例 app：示範 build-logic 外掛 + github / play 兩個 flavor + 設定頁 AboutUpdateView（主要）與無設定頁時的工具列更新圖示（替代）（不會發佈）
 android {
     namespace = "com.github.toober77.appupdater.sample"
 

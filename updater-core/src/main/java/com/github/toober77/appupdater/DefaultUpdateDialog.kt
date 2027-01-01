@@ -42,7 +42,7 @@ object DefaultUpdateDialog : UpdateDialogPresenter {
         private lateinit var progress: ProgressBar
         private lateinit var retryButton: Button
         private lateinit var updateButton: Button
-            private lateinit var restartButton: Button
+        private lateinit var restartButton: Button
 
         private val interaction = UpdateDialogInteraction()
         private val checking get() = interaction.checking

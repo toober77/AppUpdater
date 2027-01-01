@@ -44,7 +44,7 @@ class AboutUpdateView @JvmOverloads constructor(
         val texts = LinearLayout(context).apply {
             orientation = VERTICAL
             addView(TextView(context).apply {
-                setText(R.string.appupdater_check)
+                setText(R.string.appupdater_settings_row)
                 textSize = 16f
                 setTextColor(primaryTextColor())
             })
@@ -76,6 +76,12 @@ class AboutUpdateView @JvmOverloads constructor(
 
     fun setReleaseNotesRawRes(rawRes: Int) {
         ReleaseNotes.setCurrentNotesRaw(rawRes)
+    }
+
+    @Deprecated("GitHub 連結已移到更新視窗左下角，這個方法不再有作用")
+    @Suppress("UNUSED_PARAMETER")
+    fun setGithubRepo(repo: String?) {
+        // 僅保留給 v1.1.0 的 app 編譯，不再有作用
     }
 
     /** 是否在加入畫面時安靜檢查一次（預設 true）。 */

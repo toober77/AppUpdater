@@ -12,6 +12,9 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ToolbarDemoActivity"
+            android:exported="false" />
+        <activity
             android:name=".ComposeDemoActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />

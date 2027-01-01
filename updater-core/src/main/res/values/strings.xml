@@ -8,7 +8,8 @@
     <string name="appupdater_up_to_date">目前已是最新版本</string>
     <string name="appupdater_available">有新版本可以使用</string>
     <string name="appupdater_check_failed">檢查更新失敗，請確認網路連線後再試</string>
-    <string name="appupdater_check">應用程式更新</string>
+    <string name="appupdater_check">檢查更新</string>
+    <string name="appupdater_settings_row">應用程式更新</string>
     <string name="appupdater_download_install">下載並安裝</string>
     <string name="appupdater_update">更新</string>
     <string name="appupdater_restart_install">已下載，點此重新啟動並安裝</string>
@@ -32,4 +33,8 @@
     <string name="appupdater_version_current">目前 %1$s</string>
     <string name="appupdater_version_current_with_update">目前 %1$s・有新版 %2$s</string>
     <string name="appupdater_update_available_badge">有新版本可用</string>
+    <!-- 以下僅為相容 v1.1.0 保留，已不再使用；GitHub 連結在更新視窗左下角 -->
+    <string name="appupdater_about_title">關於與更新</string>
+    <string name="appupdater_github_page">GitHub 頁面</string>
+    <string name="appupdater_open_release_page">在 GitHub 查看發佈頁</string>
 </resources>

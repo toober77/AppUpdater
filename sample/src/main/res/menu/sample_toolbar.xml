@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 替代示範：只有沒有設定頁的 app 使用工具列更新圖示 -->
     <item
         android:id="@+id/sample_update"
         android:title="@string/appupdater_check"

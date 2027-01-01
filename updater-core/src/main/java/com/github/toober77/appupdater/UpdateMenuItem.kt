@@ -7,7 +7,7 @@ import android.view.View
 import android.widget.FrameLayout
 
 /**
- * 主畫面工具列的更新入口（只給工具型 app）：只有圖示、沒有文字、永遠顯示。
+ * 主畫面工具列的更新入口（只給沒有設定頁的 app）：只有圖示、沒有文字、永遠顯示。
  * 有新版時在圖示右上角疊上小紅點（不改變大小）；點擊開啟共用更新視窗，不會自動跳出。
  *
  * 在 menu XML 將該項目設為 `app:showAsAction="always"`（或 `android:showAsAction="always"`），
@@ -96,6 +96,7 @@ object UpdateMenuItem {
             isClickable = true
             isFocusable = true
             contentDescription = activity.getString(R.string.appupdater_check)
+            tooltipText = activity.getString(R.string.appupdater_check)
             addView(
                 icon,
                 FrameLayout.LayoutParams(

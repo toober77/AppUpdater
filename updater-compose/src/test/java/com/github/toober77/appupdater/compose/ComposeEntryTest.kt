@@ -57,7 +57,7 @@ class ComposeEntryTest {
             Box(Modifier.testTag("plain")) { UpdateIconButton() }
         }
         val plain = compose.onNodeWithTag("plain").getUnclippedBoundsInRoot()
-        compose.onNodeWithContentDescription("應用程式更新").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("檢查更新").assertIsDisplayed().performClick()
         assertEquals(1, presented)
     }
 
@@ -66,6 +66,7 @@ class ComposeEntryTest {
         Updater.registerFactory { FakeUpdater(it, UpdateSource.GITHUB, has = true) }
         compose.setContent { AboutUpdateSection(releaseNotes = "• 說明") }
         compose.onNodeWithText("應用程式更新").assertIsDisplayed()
+        compose.onNodeWithText("檢查更新").assertDoesNotExist()
         compose.onNodeWithText("目前 v1.2.3・有新版 v2.0.0").assertIsDisplayed()
         compose.onNodeWithText("關於與更新").assertDoesNotExist()
         compose.onNodeWithText("GitHub 頁面").assertDoesNotExist()

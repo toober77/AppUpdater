@@ -24,10 +24,10 @@ HY（toober77）各 Android app 共用的「檢查更新」library 與共用 Gra
 在 app repo 的根目錄加入 submodule，並固定在指定的 tag：
 ```bash
 git submodule add https://github.com/toober77/AppUpdater.git AppUpdater
-cd AppUpdater && git checkout v1.1.0
+cd AppUpdater && git checkout v1.1.1
 cd ..
 git add .gitmodules AppUpdater
-git commit -m "Add AppUpdater submodule v1.1.0"
+git commit -m "Add AppUpdater submodule v1.1.1"
 ```
 
 ### 下載含 submodule 的 app
@@ -232,7 +232,7 @@ GithubUpdaterConfig.configure("toober77/MobileBarcode") // 第二個參數可指
 ## 使用方式
 
 ### 單一入口設計與預設更新視窗
-所有更新入口（Toolbar／標題列圖示、一般按鈕、設定頁「應用程式更新」列）點擊後都應呼叫 `updater.showDialog(activity)`，開啟同一個預設更新視窗：
+每個 app 只放**一個**更新入口。不論選設定頁「應用程式更新」列或工具列圖示，點擊後都應呼叫 `updater.showDialog(activity)`，開啟同一個預設更新視窗：
 - 開啟時**立即顯示**目前版本與**本版更新內容**（自動讀取 app 傳給 `ReleaseNotes.showIfLaunchedFromLauncher`、`ReleaseNotes.setCurrentNotes` 或設定頁元件的本版說明），同時於背景自動檢查更新。
 - 視窗內不再放多餘的「檢查更新」按鈕；只有在檢查失敗／離線時才顯示「重試」按鈕，並仍保留本版更新內容。左下角常駐連結：github 版「GitHub」（開最新發佈頁）、play 版「Google Play」（開商店頁），點擊不關閉視窗。
 - **已是最新版本**：顯示目前版本 +「目前已是最新版本」+「本版更新內容」。
@@ -243,8 +243,9 @@ GithubUpdaterConfig.configure("toober77/MobileBarcode") // 第二個參數可指
 
 圖示、文字、小紅點位置都由 lib 固定，沒有外觀參數。圖示是 Material Symbols Outlined 的 `system_update`，顏色跟隨主題（View 用 `?android:attr/colorControlNormal`，Compose 用 `LocalContentColor`）。有新版時，小紅點疊在圖示右上角，不會改變圖示大小。任何入口點下去都呼叫 `showDialog`，開啟同一個更新視窗；更新視窗絕不自動跳出。
 
-- **工具型 app**：主畫面工具列放只有圖示的更新入口，設定頁最下方再放「應用程式更新」列。
-- **捷徑型 app**（QuickMenu、SharpQRLauncher、ScreenLock）：主畫面不放工具列圖示，只在設定頁最下方放「應用程式更新」列。
+**每個 app 只放一個更新入口。**
+- **有設定頁的 app**：在設定頁最下方放「應用程式更新」列（`AboutUpdateView`／`AboutUpdateSection`），**不要**再在工具列或其他地方放更新圖示。捷徑型 app（QuickMenu、SharpQRLauncher、ScreenLock）也適用。
+- **沒有設定頁的 app**：才在主畫面工具列放只有圖示的更新入口（`UpdateMenuItem`／`UpdateIconButton`）。
 
 設定頁由 lib 固定成單一「應用程式更新」列（沒有區塊標題、沒有 GitHub 列）：更新圖示（有新版時右上角小紅點）＋標題「應用程式更新」＋副標題。沒有新版時副標題是「目前 vX.Y.Z」；有新版時是「目前 vX.Y.Z・有新版 vA.B.C」。點擊開啟共用更新視窗，GitHub／Google Play 連結在視窗左下角。
 
@@ -282,9 +283,9 @@ AboutUpdateSection(
 )
 ```
 
-#### 工具列：View 版（`UpdateMenuItem`，內建於 `updater-core`）
+#### 替代做法：工具列 View 版（`UpdateMenuItem`，內建於 `updater-core`）
 
-只給工具型 app。選單項目只有圖示、沒有文字、永遠顯示。`contentDescription` 是「應用程式更新」；有新版時後面加上「，有新版本可用」。
+只給**沒有設定頁**的 app。選單項目只有圖示、沒有文字、永遠顯示。`contentDescription` 與長按提示是「檢查更新」；有新版時後面加上「，有新版本可用」。
 
 ```xml
 <item
@@ -310,7 +311,9 @@ override fun onResume() {
 
 `bind` 會設定 ActionView、點擊開啟 `showDialog`，並安靜檢查一次（`checkQuietly`，每天最多連網一次）。需要再查時呼叫 `updateEntry?.checkQuietly()`。
 
-#### 工具列：Compose 版（`UpdateIconButton`）
+#### 替代做法：工具列 Compose 版（`UpdateIconButton`）
+
+只給**沒有設定頁**的 app。無障礙描述是「檢查更新」。
 
 ```kotlin
 TopAppBar(
@@ -426,10 +429,11 @@ ReleaseNotes.presenter = ReleaseNotesPresenter { act, versionName, notes -> myNo
 - 舊的 `app/src/github/res/xml/file_paths.xml`（若 app 其他功能還有使用，請保留）。
 - `app/src/github/AndroidManifest.xml` 裡原本只給更新用的 `REQUEST_INSTALL_PACKAGES` 和 FileProvider；`INTERNET` 若 app 其他功能也需要，請保留。lib 會自動合併自己需要的權限和 FileProvider。
 - 設定頁底部可換成 `AboutUpdateView`（View）或 `AboutUpdateSection`（Compose）。區塊只有「應用程式更新」一列（無標題、無 GitHub 列），沒有「查看更新說明」列；GitHub／Google Play 連結在更新視窗左下角。app 可以移除自己原本的「查看更新說明」按鈕；`ReleaseNotes.show` 仍保留。
-- 工具型 app 的主畫面工具列可改用 `UpdateMenuItem.bind`（View）或 `UpdateIconButton`（Compose）。捷徑型 app（QuickMenu、SharpQRLauncher、ScreenLock）只放設定頁區塊。
+- 從 v1.1.0 升級：每個 app 只保留一個更新入口。若 app 同時有工具列更新圖示和設定頁的更新列，**移除工具列更新圖示**，保留設定頁最下方的「應用程式更新」列。只有沒有設定頁的 app 才使用 `UpdateMenuItem.bind`（View）或 `UpdateIconButton`（Compose）。
+- GitHub／Google Play 連結已移到更新視窗左下角。`AboutUpdateView.setGithubRepo` 已標記為不建議使用且不再有作用，可以刪除呼叫；GitHub repo 請用 manifest meta-data 或 `GithubUpdaterConfig.configure` 設定。
 
 ## 範例與測試
-`sample/` 模組示範 `build-logic` 外掛、`github`／`play` flavor、工具列 `UpdateMenuItem`／`UpdateIconButton`，以及設定頁 `AboutUpdateView`／`AboutUpdateSection`（不發佈）。
+`sample/` 模組示範 `build-logic` 外掛與 `github`／`play` flavor（不發佈）。主要示範是設定頁底部的 `AboutUpdateView`／`AboutUpdateSection`；另外有獨立的替代示範，展示沒有設定頁的 app 如何使用工具列 `UpdateMenuItem`／`UpdateIconButton`。
 ```bash
 ./gradlew -p build-logic test
 ./gradlew test :sample:assemble :sample:releasePlay :updater-compose:assembleRelease

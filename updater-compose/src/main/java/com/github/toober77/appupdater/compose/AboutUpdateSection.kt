@@ -102,7 +102,7 @@ private fun UpdateIconWithDot(hasUpdate: Boolean, modifier: Modifier = Modifier)
 }
 
 /**
- * 主畫面工具列的更新入口（只給工具型 app）：只有圖示、沒有文字、永遠顯示。
+ * 主畫面工具列的更新入口（只給沒有設定頁的 app）：只有圖示、沒有文字、永遠顯示。
  * 有新版時圖示右上角顯示小紅點；點擊開啟共用更新視窗，不會自動跳出。
  */
 @Composable
@@ -153,7 +153,7 @@ fun AboutUpdateSection(
             UpdateIconWithDot(hasUpdate = state.hasUpdate)
             Spacer(Modifier.width(16.dp))
             Column {
-                Text(stringResource(R.string.appupdater_check), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.appupdater_settings_row), style = MaterialTheme.typography.bodyLarge)
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodyMedium,
